@@ -251,19 +251,23 @@ type SharedBandwidthEIPClient interface {
 	RemoveEIPFromCommonBandwidthPackage(context.Context, string, string, string) error
 }
 
-type Service struct{ ECS, VPC, EIP, CMS, CDT, BSS *RPCClient }
+type Service struct {
+	ECS, VPC, EIP, CMS, CDT, BSS *RPCClient
+	mnsQueueListerFactory        func(context.Context, string, string, string) (mnsQueueLister, error)
+}
 
 func NewRPCService(accessKey, secret, region string) *Service {
 	base := func(product, version, endpoint string) *RPCClient {
 		return &RPCClient{HTTPClient: &http.Client{Timeout: 30 * time.Second}, Endpoint: endpoint, Version: version, Product: product, AccessKey: accessKey, Secret: secret}
 	}
 	return &Service{
-		ECS: base("Ecs", "2014-05-26", "https://ecs."+region+".aliyuncs.com/"),
-		VPC: base("Vpc", "2016-04-28", "https://vpc."+region+".aliyuncs.com/"),
-		EIP: base("Vpc", "2016-04-28", "https://vpc."+region+".aliyuncs.com/"),
-		CMS: base("Cms", "2019-01-01", "https://metrics.aliyuncs.com/"),
-		CDT: base("CDT", "2021-08-13", "https://cdt.aliyuncs.com/"),
-		BSS: base("BssOpenApi", "2017-12-14", "https://business.aliyuncs.com/"),
+		ECS:                   base("Ecs", "2014-05-26", "https://ecs."+region+".aliyuncs.com/"),
+		VPC:                   base("Vpc", "2016-04-28", "https://vpc."+region+".aliyuncs.com/"),
+		EIP:                   base("Vpc", "2016-04-28", "https://vpc."+region+".aliyuncs.com/"),
+		CMS:                   base("Cms", "2019-01-01", "https://metrics.aliyuncs.com/"),
+		CDT:                   base("CDT", "2021-08-13", "https://cdt.aliyuncs.com/"),
+		BSS:                   base("BssOpenApi", "2017-12-14", "https://business.aliyuncs.com/"),
+		mnsQueueListerFactory: newMNSQueueLister,
 	}
 }
 

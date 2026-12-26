@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -68,44 +69,54 @@ func mnsGroupLabel(group app.AccountGroup) string {
 
 // MNSMonitor continuously discovers MNS queues with each account group's
 // existing AK/SK and forwards new messages through the already configured
-// notification channels. There is no separate MNS configuration or UI. The
+// notification channels. The only MNS setting is the polling interval; queue
+// names, endpoints, and credentials still come from the account groups. The
 // worker never deletes a queue message.
 func (w *Worker) MNSMonitor(ctx context.Context) {
 	if w == nil || w.Store == nil {
 		return
 	}
-	const pollInterval = 10 * time.Second
 	const discoveryInterval = 5 * time.Minute
+	const settingsCheckInterval = time.Second
 	throttle := &mnsLogThrottle{}
 	var sources []mnsSource
 	var nextDiscovery time.Time
+	var nextPoll time.Time
+	interval := w.mnsSyncInterval()
 	w.setRuntimeWaiting(runtimeMNS, "等待检查 MNS 只读权限和通知通道", time.Now())
 
-	ticker := time.NewTicker(pollInterval)
+	ticker := time.NewTicker(settingsCheckInterval)
 	defer ticker.Stop()
 	for {
 		now := time.Now()
-		cfg := notify.ConfigFromSettings(w.Store.Settings(), w.Store.OpenSecret)
-		if !hasConfiguredNotificationChannel(cfg) {
-			w.setRuntimeDisabled(runtimeMNS, "未启用通知通道，暂不读取 MNS 消息")
-		} else {
-			if nextDiscovery.IsZero() || !now.Before(nextDiscovery) {
-				sources = w.discoverMNSSources(ctx, throttle)
-				nextDiscovery = now.Add(discoveryInterval)
-				_ = w.Store.PruneMNSSeenMessages(now.AddDate(0, 0, -14))
-			}
-			if len(sources) == 0 {
-				w.setRuntimeDisabled(runtimeMNS, "当前账号组 AK 无 MNS 只读权限，或对应地域未发现队列")
+		if latest := w.mnsSyncInterval(); latest != interval {
+			interval = latest
+			nextPoll = now.Add(interval)
+		}
+		if nextPoll.IsZero() || !now.Before(nextPoll) {
+			cfg := notify.ConfigFromSettings(w.Store.Settings(), w.Store.OpenSecret)
+			if !hasConfiguredNotificationChannel(cfg) {
+				w.setRuntimeDisabled(runtimeMNS, "未启用通知通道，暂不读取 MNS 消息")
 			} else {
-				queueCount := 0
-				for _, source := range sources {
-					queueCount += len(source.Queues)
+				if nextDiscovery.IsZero() || !now.Before(nextDiscovery) {
+					sources = w.discoverMNSSources(ctx, throttle)
+					nextDiscovery = now.Add(discoveryInterval)
+					_ = w.Store.PruneMNSSeenMessages(now.AddDate(0, 0, -14))
 				}
-				started := w.beginRuntime(runtimeMNS, fmt.Sprintf("正在巡检 %d 个 MNS 队列", queueCount), now.Add(pollInterval))
-				forwarded, err := w.pollMNSSources(ctx, sources, throttle)
-				detail := fmt.Sprintf("本轮转发 %d 条新消息，未删除任何队列消息", forwarded)
-				w.finishRuntime(runtimeMNS, started, detail, now.Add(pollInterval), err)
+				if len(sources) == 0 {
+					w.setRuntimeDisabled(runtimeMNS, "当前账号组 AK 无 MNS 只读权限，或对应地域未发现队列")
+				} else {
+					queueCount := 0
+					for _, source := range sources {
+						queueCount += len(source.Queues)
+					}
+					started := w.beginRuntime(runtimeMNS, fmt.Sprintf("正在巡检 %d 个 MNS 队列", queueCount), now.Add(interval))
+					forwarded, err := w.pollMNSSources(ctx, sources, throttle)
+					detail := fmt.Sprintf("本轮转发 %d 条新消息，未删除任何队列消息", forwarded)
+					w.finishRuntime(runtimeMNS, started, detail, now.Add(interval), err)
+				}
 			}
+			nextPoll = now.Add(interval)
 		}
 		select {
 		case <-ctx.Done():
@@ -113,6 +124,14 @@ func (w *Worker) MNSMonitor(ctx context.Context) {
 		case <-ticker.C:
 		}
 	}
+}
+
+func (w *Worker) mnsSyncInterval() time.Duration {
+	seconds, _ := strconv.ParseInt(w.Store.GetSetting("mns_sync_interval", "600"), 10, 64)
+	if seconds < 600 || seconds > 21600 {
+		seconds = 600
+	}
+	return time.Duration(seconds) * time.Second
 }
 
 func (w *Worker) discoverMNSSources(ctx context.Context, throttle *mnsLogThrottle) []mnsSource {

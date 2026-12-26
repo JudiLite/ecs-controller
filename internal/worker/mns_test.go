@@ -132,6 +132,34 @@ func TestMNSDiscoveryUsesAccountGroupsWithoutExtraConfig(t *testing.T) {
 	}
 }
 
+func TestMNSSyncIntervalUsesSettingAndClampsInvalidValues(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	w := &Worker{Store: st}
+	if got := w.mnsSyncInterval(); got != 10*time.Minute {
+		t.Fatalf("default interval = %v", got)
+	}
+	for input, want := range map[string]time.Duration{
+		"10":    10 * time.Minute,
+		"600":   10 * time.Minute,
+		"1800":  30 * time.Minute,
+		"3600":  time.Hour,
+		"21600": 6 * time.Hour,
+		"599":   10 * time.Minute,
+		"21601": 10 * time.Minute,
+	} {
+		if err := st.SetSetting("mns_sync_interval", input); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.mnsSyncInterval(); got != want {
+			t.Errorf("setting %q interval = %v, want %v", input, got, want)
+		}
+	}
+}
+
 func TestMNSNotificationEventContainsOriginalMessage(t *testing.T) {
 	source := mnsSource{Group: app.AccountGroup{RegionID: "cn-hongkong"}, Label: "香港账号"}
 	event := mnsNotificationEvent(source, "q1", "m1", time.Now().UnixMilli(), strings.Repeat("长", 4000))
