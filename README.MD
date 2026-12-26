@@ -1,8 +1,17 @@
 # ECS 控制台
 
-本次版本：`v1.1.3`
+本次版本：`v1.1.4`（同步上游 [Kori1c/ecs-controller](https://github.com/Kori1c/ecs-controller) `v2.0.7`，提交 `e8578ae`）
 
-`v1.1.3` 适配上游 [Kori1c/ecs-controller](https://github.com/Kori1c/ecs-controller) 的 `v1.17.13`（提交 `d2bfe3d`），保留轮转分组、DDNS、托管 EIP、备份和一键部署。GitHub Releases 提供 Linux 与 Windows 的 AMD64、ARM64 安装包，可通过部署脚本安装或网页在线更新。
+在保留轮转分组、DDNS、托管 EIP、加密备份、一键部署和在线更新流程的基础上，合并上游 v2 的新界面与运维能力。GitHub Releases 提供 Linux 与 Windows 的 AMD64、ARM64 安装包，可通过部署脚本安装或网页在线更新。
+
+## v1.1.4 更新（上游 v2.0.7 同步）
+
+- **无损换 IP 自动继承共享带宽包**：读取旧 EIP 的线路、带宽、计费方式、资源组和共享带宽包；新 EIP 自动加入旧 EIP 所在的共享带宽包，不再需要手动选择带宽包。共享带宽场景先以 5 Mbps 合法基线申请，加入成功后再解绑旧 EIP。
+- **旧 EIP 默认释放**：替换成功后默认释放旧 EIP，同时保留失败重试队列；需要先确认再释放时，可在弹窗中显式勾选“保留旧 EIP”。加入共享带宽包、解绑或绑定失败时会清理新 EIP 或恢复旧 EIP。
+- **MNS 只读消息转发**：账号组 AK 授予 `AliyunMNSReadOnlyAccess` 后，自动发现该账号组所在地域的 MNS 队列并读取新消息，通过现有 Telegram、邮件、Bark 或 Webhook 通知通道转发。无需配置 MNS 参数，不提供额外 MNS 设置页；消息只读，不删除、不发送，使用 MessageId 去重。
+- **上游 v2 运维能力**：多级流量预警、高水位二次采样复核、不断电软熔断、`StopCharging` 自动降级、实例运行时间窗、Bark 通知、只读 API Key 与 `/api/v1/widget/summary`、WebDAV / S3 定时异地备份、显式多域名 DNS 绑定与华为云 DNS、实例清单核对、初始化 token 与可信代理支持。
+- **新界面与弹窗层级修复**：采用上游新版仪表盘与视觉样式；保留分组管理、运行状态、操作审计和费用分析入口。费用分析、流量趋势、无损换 IP、运行时间窗等嵌套弹窗固定显示在详情弹窗之上。
+- **保留原有能力**：Telegram 双向控制、管理员用户名与密码、初始化 token、本地密码重置、加密备份恢复、费用分析、操作审计、后台任务重试、签名更新与部署脚本继续可用。
 
 ## v1.1.3 更新
 
@@ -11,7 +20,7 @@
 - 系统设置、云账号和轮转分组独立保存，支持清空通知密钥。
 - 费用刷新独立于实例监控，区分未知金额与零费用。流量保护区分凭据和权限故障，并在 CDT 可接替时避免误报。
 
-一个简单的阿里云 ECS 管理面板，可以查看实例状态和流量，并在流量达到阈值时自动关机，避免产生额外费用。支持精选公共镜像与自定义镜像、多实例轮转与 DDNS 自动切换、Telegram Bot 双向交互控制及费用分析。
+一个阿里云 ECS 管理面板，可以查看实例状态和流量，并在流量达到阈值时自动关机，避免产生额外费用。支持精选公共镜像与自定义镜像、多实例轮转与 DDNS 自动切换、Telegram Bot 双向交互控制、费用分析、MNS 消息转发和加密备份。
 
 > 阿里云流量数据可能存在延迟，自动关机不能保证绝对不会产生费用。
 
@@ -156,7 +165,7 @@ curl -fsSL https://raw.githubusercontent.com/JudiLite/ecs-controller/main/uninst
 
 ## 第一次使用
 
-1. 打开网页，设置管理员用户名和密码，密码至少 6 位。
+1. 打开网页，输入服务启动日志或部署信息中的初始化 Token，再设置管理员用户名和密码（密码至少 6 位）。
 2. 进入“账号管理”，添加阿里云账号。
 3. 在“系统设置”中设置流量阈值、自动关机和通知方式。
 
@@ -173,17 +182,7 @@ printf '%s' "$ECS_NEW_PASSWORD" | sudo -u ecs-controller env ECS_DATA_DIR=/var/l
 unset ECS_NEW_PASSWORD
 ```
 
-### 忘记管理员密码
-
-无需删除数据或重装。使用已包含密码恢复命令的版本，在服务器的 Bash 终端执行：
-
-```bash
-read -r -s -p '新管理员密码（至少 6 位）：' ECS_NEW_PASSWORD; printf '\n'
-printf '%s' "$ECS_NEW_PASSWORD" | docker exec -i ecs-controller /app/ecs-controller reset-password
-unset ECS_NEW_PASSWORD
-```
-
-输入时不会显示密码，密码也不会写进命令参数或历史。重置会开启密码登录，使旧登录会话失效；账号、配置、历史数据和 Passkey 均会保留。此命令必须有服务器 Docker 操作权限，网页没有公开重置入口。若提示不支持该命令，请先更新程序，不要删除数据卷。
+输入时不会显示密码，密码也不会写进命令参数或历史。重置会开启密码登录，使旧登录会话失效；账号、配置、历史数据和 Passkey 均会保留。此命令必须有服务器或容器操作权限，网页没有公开重置入口。若提示不支持该命令，请先更新程序，不要删除数据卷。
 
 重复部署默认复用同一部署项目现有容器的初始化 token；显式设置 `ECS_SETUP_TOKEN` 时以指定值为准。系统已经初始化后，应使用管理员密码或 Passkey 登录，而不是再填 token。
 
@@ -199,6 +198,7 @@ unset ECS_NEW_PASSWORD
 - **创建实例与网络管理**：`AliyunVPCFullAccess`（VPC 完整权限）和 `AliyunECSFullAccess`（ECS 完整权限，用于创建 VPC、交换机、安全组和实例）
 - **公网 IP 与共享带宽**：`AliyunEIPFullAccess` 和 `AliyunCommonBandwidthPackageFullAccess`（用于申请、绑定、解绑、移出共享带宽及释放 EIP）
 - **消费情况与费用分析**：`AliyunBSSReadOnlyAccess`（BSS 账单服务只读权限，用于查询账户余额、账单明细和分项费用）
+- **MNS 消息转发（可选）**：`AliyunMNSReadOnlyAccess`（只读发现队列和接收消息；程序不会删除、发送或修改 MNS 消息。未授予时自动跳过，不影响其他功能）
 
 如果出现“CloudMonitor 不可用”或“CDT 不可用”，通常是对应的 RAM 权限没有开启。只查看和管理已有实例时，可以不授予创建实例和 VPC 的权限；使用更换公网 IP 或共享带宽时，需要保留 EIP 和共享带宽权限。阿里云 DNS 仅在选择 AliDNS 作为 DDNS 服务商时需要额外授权。
 
@@ -216,7 +216,7 @@ unset ECS_NEW_PASSWORD
   - 支持普通按量付费与**抢占式实例（Spot，市场价自动竞价）**，抢占式实例被回收后支持自动重新购买/拉起恢复；
   - 支持普通停机（KeepCharging）与**节省停机模式（StopCharging，停机不收计算资源费用）**。
 - **网络与安全自动化**：创建时自动按需规划专属 VPC、VSwitch（自动规划不重叠网段）及安全组（限制客户端 IP 白名单），支持分配普通公网 IP 或**系统托管 EIP**。
-- **一键更换公网 IP**：针对使用系统托管 EIP 的实例，支持在控制台一键申请新 EIP、无缝替换并释放旧 EIP。
+- **一键更换公网 IP**：针对使用系统托管 EIP 的实例，自动继承旧 EIP 的线路、带宽、计费方式和共享带宽包；新 EIP 绑定成功后默认释放旧 EIP，失败时自动清理新 EIP 或恢复旧 EIP。
 - **价格预估与配置预览**：创建前提供实时价格估算与配置汇总预览，支持防重提交，创建后可查看初始登录凭据。
 - **实例控制**：支持启动、关机以及二次确认安全释放实例。
 
@@ -233,7 +233,8 @@ unset ECS_NEW_PASSWORD
 - **DDNS 自动切换**：集成 **Cloudflare、腾讯云 DNSPod、阿里云 AliDNS**，开机后自动将共享域名动态解析（DDNS）切换到当前运行实例的 IP / EIP。
 
 ### 通知中心与 Telegram Bot 交互
-- **多渠道告警**：支持 Telegram、邮件（SMTP）和通用 Webhook 通知。
+- **多渠道告警**：支持 Telegram、邮件（SMTP）、Bark 和通用 Webhook 通知。
+- **MNS 消息转发**：账号 AK 具备 `AliyunMNSReadOnlyAccess` 时，自动读取账号组所在地域的 MNS 队列新消息并转发到已配置的通知渠道；不删除原消息，按 MessageId 去重。
 - **Telegram Bot 双向交互控制**：
   - 发送 `/traffic` 查看全账号流量总览与实例流量；
   - 发送 `/instances` 查看实例列表与分页详情；

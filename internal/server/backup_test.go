@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/JudiLite/ecs-controller/internal/backup"
 	"github.com/JudiLite/ecs-controller/internal/store"
 )
 
@@ -28,22 +29,22 @@ func TestEncryptedBackupRoundTrip(t *testing.T) {
 	for i := range key {
 		key[i] = byte(i)
 	}
-	archive, err := buildBackupArchive(snapshot, root, key)
+	archive, err := backup.BuildArchive(snapshot, root, key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	encrypted, err := encryptBackup(archive, "backup-pass")
+	encrypted, err := backup.Encrypt(archive, "backup-pass")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := decryptBackup(encrypted, "wrong-pass"); err == nil {
+	if _, err := backup.Decrypt(encrypted, "wrong-pass"); err == nil {
 		t.Fatal("wrong backup password was accepted")
 	}
-	decoded, err := decryptBackup(encrypted, "backup-pass")
+	decoded, err := backup.Decrypt(encrypted, "backup-pass")
 	if err != nil {
 		t.Fatal(err)
 	}
-	restored, err := extractBackup(encrypted, "backup-pass", t.TempDir())
+	restored, err := backup.ExtractEncrypted(encrypted, "backup-pass", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,20 +65,20 @@ func TestBackupEndpointsUseSessionAndCSRFAndRestoreData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if err := st.SetAdminPassword("admin1234"); err != nil {
+	if err := st.SetAdminCredentials("admin", "admin1234"); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.SetSetting("app_name", "备份前名称"); err != nil {
 		t.Fatal(err)
 	}
-	httpServer := httptest.NewServer(New(st, t.TempDir(), "").Handler())
+	httpServer := httptest.NewServer(New(st, t.TempDir(), "", "setup-token", nil).Handler())
 	defer httpServer.Close()
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	client := &http.Client{Jar: jar}
-	loginResponse, err := client.Post(httpServer.URL+"/index.php?action=login", "application/json", bytes.NewBufferString(`{"password":"admin1234"}`))
+	loginResponse, err := client.Post(httpServer.URL+"/index.php?action=login", "application/json", bytes.NewBufferString(`{"username":"admin","password":"admin1234"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +106,7 @@ func TestBackupEndpointsUseSessionAndCSRFAndRestoreData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if createResponse.StatusCode != http.StatusOK || !bytes.HasPrefix(backupData, []byte(backupMagic)) {
+	if createResponse.StatusCode != http.StatusOK || !bytes.HasPrefix(backupData, []byte(backup.Magic)) {
 		t.Fatalf("create backup status=%d content-type=%s", createResponse.StatusCode, createResponse.Header.Get("Content-Type"))
 	}
 

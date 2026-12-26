@@ -23,7 +23,7 @@ func TestManualRotationDNSSyncUsesSavedCredentialsAndRunningTarget(t *testing.T)
 	if err := st.SaveRotationGroups([]app.RotationGroup{{ID: "g", Domain: "svc.example.com", Provider: "cloudflare", DNS: app.DNSCredentials{CloudflareToken: "saved-token"}, Members: []app.RotationMember{{AccountID: 1}}}}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New(st, t.TempDir(), "")
+	srv := New(st, t.TempDir(), "", "setup-token", nil)
 	calls := 0
 	srv.DNSUpdater = func(ctx context.Context, config notify.DNSUpdateConfig, address string) error {
 		calls++

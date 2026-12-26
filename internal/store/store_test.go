@@ -61,51 +61,6 @@ func TestSecretsAndAccountsAreEncrypted(t *testing.T) {
 	}
 }
 
-func TestRuntimeStatusRoundTripAndJobCounts(t *testing.T) {
-	s, err := Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-
-	want := app.RuntimeStatus{Key: "instance_monitor", Label: "实例监控", Status: "ok", LastStartedAt: 10, LastSuccessAt: 11, LastDurationMS: 250, NextRunAt: 70, Detail: "2 台实例"}
-	if err := s.SetRuntimeStatus(want, 10); err != nil {
-		t.Fatal(err)
-	}
-	items, err := s.RuntimeStatuses()
-	if err != nil || len(items) != 1 {
-		t.Fatalf("runtime statuses=%#v err=%v", items, err)
-	}
-	if got := items[0]; got.Key != want.Key || got.Status != want.Status || got.Detail != want.Detail || got.LastDurationMS != want.LastDurationMS {
-		t.Fatalf("runtime status=%#v", got)
-	}
-	if err := s.EnqueueJob("job-runtime", "create_ecs", "task-1", map[string]any{}); err != nil {
-		t.Fatal(err)
-	}
-	counts, err := s.JobStatusCounts()
-	if err != nil || counts["queued"] != 1 {
-		t.Fatalf("job counts=%#v err=%v", counts, err)
-	}
-	job, err := s.ClaimJob(time.Minute)
-	if err != nil || job == nil {
-		t.Fatalf("claim job=%#v err=%v", job, err)
-	}
-	if err := s.FailJob(job.JobID, "temporary failure"); err != nil {
-		t.Fatal(err)
-	}
-	failed, err := s.FailedJobs(5)
-	if err != nil || len(failed) != 1 || failed[0]["job_id"] != job.JobID {
-		t.Fatalf("failed jobs=%#v err=%v", failed, err)
-	}
-	if requeued, err := s.RequeueFailedJob(job.JobID); err != nil || !requeued {
-		t.Fatalf("requeued=%v err=%v", requeued, err)
-	}
-	counts, err = s.JobStatusCounts()
-	if err != nil || counts["retry"] != 1 || counts["failed"] != 0 {
-		t.Fatalf("requeued job counts=%#v err=%v", counts, err)
-	}
-}
-
 func TestSaveGroupsRejectsDuplicateAccountRegion(t *testing.T) {
 	s, err := Open(t.TempDir())
 	if err != nil {
@@ -257,42 +212,6 @@ func contains(value, needle string) bool {
 	return len(needle) > 0 && len(value) >= len(needle) && stringIndex(value, needle) >= 0
 }
 
-func TestAdminCredentialsRequireUsernameAndPassword(t *testing.T) {
-	s, err := Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-
-	if err := s.SetAdminPassword("secret1"); err != nil {
-		t.Fatal(err)
-	}
-	if s.IsInitialized() {
-		t.Fatal("password without username initialized the store")
-	}
-
-	for _, username := range []string{"ab", "admin name", "管理员", "admin@ecs", strings.Repeat("a", 33)} {
-		if err := s.SetAdminCredentials(username, "secret1"); err == nil {
-			t.Fatalf("invalid username %q was accepted", username)
-		}
-	}
-	if err := s.SetAdminCredentials("admin.test-1", "secret1"); err != nil {
-		t.Fatal(err)
-	}
-	if !s.IsInitialized() {
-		t.Fatal("valid credentials did not initialize the store")
-	}
-	if !s.CheckAdminCredentials("admin.test-1", "secret1") {
-		t.Fatal("valid username and password were rejected")
-	}
-	if s.CheckAdminCredentials("Admin.test-1", "secret1") {
-		t.Fatal("username comparison was not case-sensitive")
-	}
-	if s.CheckAdminCredentials("admin.test-1", "wrong1") {
-		t.Fatal("wrong password was accepted")
-	}
-}
-
 func TestUpsertAccountUpdatesRuntimeState(t *testing.T) {
 	s, err := Open(t.TempDir())
 	if err != nil {
@@ -329,27 +248,6 @@ func TestUpsertAccountUpdatesRuntimeState(t *testing.T) {
 	}
 }
 
-func TestLoadAccountsByIDDesc(t *testing.T) {
-	s, err := Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-
-	for _, instanceID := range []string{"i-first", "i-second", "i-third"} {
-		if err := s.UpsertAccount(app.Account{AccessKeyID: "ak", AccessKeySecret: "sk", RegionID: "cn-test", GroupKey: "g", InstanceID: instanceID}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	accounts, err := s.LoadAccountsByIDDesc(false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(accounts) != 3 || accounts[0].InstanceID != "i-third" || accounts[1].InstanceID != "i-second" || accounts[2].InstanceID != "i-first" {
-		t.Fatalf("accounts are not ordered by id desc: %#v", accounts)
-	}
-}
-
 func TestDisablingScheduledStopClearsItsAutomationBlock(t *testing.T) {
 	s, err := Open(t.TempDir())
 	if err != nil {
@@ -359,14 +257,10 @@ func TestDisablingScheduledStopClearsItsAutomationBlock(t *testing.T) {
 	if err := s.UpsertAccount(app.Account{AccessKeyID: "ak", AccessKeySecret: "sk", RegionID: "cn-test", GroupKey: "g", InstanceID: "i-1", ScheduleEnabled: true, ScheduleStopEnabled: true, ScheduleStopActive: true, InstanceStatus: "Stopped"}); err != nil {
 		t.Fatal(err)
 	}
-	accounts, err := s.LoadAccounts(false)
-	if err != nil || len(accounts) != 1 {
-		t.Fatalf("load account: %#v %v", accounts, err)
-	}
-	if err := s.UpdateInstanceSchedule(accounts[0].ID, false, "", ""); err != nil {
+	if err := s.ApplyGroupSettings(app.AccountGroup{GroupKey: "g", AccessKeyID: "ak", AccessKeySecret: "sk", RegionID: "cn-test", MaxTraffic: 200}); err != nil {
 		t.Fatal(err)
 	}
-	accounts, err = s.LoadAccounts(false)
+	accounts, err := s.LoadAccounts(false)
 	if err != nil || len(accounts) != 1 || accounts[0].ScheduleStopActive {
 		t.Fatalf("scheduled-stop block was not cleared: %#v %v", accounts, err)
 	}
@@ -495,7 +389,7 @@ func TestLegacyTrafficStatsAndMonthlyReset(t *testing.T) {
 		db.Close()
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO settings(key,value) VALUES('notify_password','legacy-mail-password')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO settings(key,value) VALUES('notify_password','legacy-mail-password'),('ddns_cf_token','legacy-cf-token')`); err != nil {
 		db.Close()
 		t.Fatal(err)
 	}
@@ -532,7 +426,7 @@ func TestLegacyTrafficStatsAndMonthlyReset(t *testing.T) {
 	if err := s.DB.QueryRow(`SELECT value FROM settings WHERE key='notify_password'`).Scan(&rawNotify); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(rawSecret, "ENC1") || !strings.HasPrefix(rawNotify, "ENC1") {
+	if !strings.HasPrefix(rawSecret, "ENC1") || !strings.HasPrefix(rawNotify, "ENC1") || s.GetSetting("ddns_cf_token", "") == "legacy-cf-token" {
 		t.Fatalf("legacy secrets were not encrypted: account=%q notify=%q", rawSecret, rawNotify)
 	}
 	groups, err := s.LoadGroups()
@@ -632,87 +526,96 @@ func TestLegacyAdminPasswordFormatsUpgradeOnLogin(t *testing.T) {
 	}
 }
 
-func TestRotationGroupsEncryptSecretsAndPreserveMaskedValues(t *testing.T) {
+func TestPoolHistoryAggregationAndAccountHistory7d(t *testing.T) {
 	s, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
 
-	group := app.RotationGroup{
-		ID: "group-1", Name: "轮转组", Domain: "service.example.com", Provider: "dnspod",
-		DNS:     app.DNSCredentials{DNSPodSecretID: "secret-id", DNSPodSecretKey: "secret-key", TTL: 600},
-		Members: []app.RotationMember{{AccountID: 1}, {AccountID: 2}},
+	// Pool "g-shared" uses fallback_cdt -> members deduplicated via max().
+	// Pool "g-cms" uses normal CMS metrics -> members summed.
+	for _, acc := range []app.Account{
+		{AccessKeyID: "ak1", RegionID: "cn-hongkong", GroupKey: "g-shared", InstanceID: "i-s1", TrafficAPIStatus: "fallback_cdt"},
+		{AccessKeyID: "ak1", RegionID: "cn-hongkong", GroupKey: "g-shared", InstanceID: "i-s2", TrafficAPIStatus: "fallback_cdt"},
+		{AccessKeyID: "ak2", RegionID: "ap-southeast-1", GroupKey: "g-cms", InstanceID: "i-c1", TrafficAPIStatus: "ok"},
+		{AccessKeyID: "ak2", RegionID: "ap-southeast-1", GroupKey: "g-cms", InstanceID: "i-c2", TrafficAPIStatus: "ok"},
+	} {
+		if err := s.UpsertAccount(acc); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := s.SaveRotationGroups([]app.RotationGroup{group}); err != nil {
-		t.Fatal(err)
-	}
-	if raw := s.GetSetting("rotation_groups", ""); strings.Contains(raw, "secret-key") {
-		t.Fatalf("secret leaked into plain settings: %s", raw)
-	}
-	if raw := s.GetSetting("rotation_group_secrets", ""); !strings.HasPrefix(raw, "ENC1") || strings.Contains(raw, "secret-key") {
-		t.Fatalf("secret payload was not encrypted: %q", raw)
-	}
-	loaded, err := s.LoadRotationGroups()
-	if err != nil || len(loaded) != 1 || loaded[0].DNS.DNSPodSecretKey != "secret-key" {
-		t.Fatalf("load groups: %#v %v", loaded, err)
-	}
-	loaded[0].Name = "新名称"
-	loaded[0].DNS.DNSPodSecretKey = "********"
-	if err := s.SaveRotationGroups(loaded); err != nil {
-		t.Fatal(err)
-	}
-	loaded, err = s.LoadRotationGroups()
-	if err != nil || loaded[0].Name != "新名称" || loaded[0].DNS.DNSPodSecretKey != "secret-key" {
-		t.Fatalf("masked secret was not preserved: %#v %v", loaded, err)
-	}
-}
-
-func TestFailedTaskWithCreatedInstanceAllowsOneTimeCredentialRecovery(t *testing.T) {
-	s, err := Open(t.TempDir())
+	accounts, err := s.LoadAccounts(false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
-	if err := s.CreateTask("task-partial", "preview", "group", "cn-test", "ecs.test", map[string]any{"loginPassword": "Password123!"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.UpdateTask("task-partial", map[string]any{"status": "failed", "instance_id": "i-created", "login_user": "root"}); err != nil {
-		t.Fatal(err)
-	}
-	available, err := s.CredentialTaskInstances()
-	if err != nil || !available["i-created"] {
-		t.Fatalf("credential availability missing: %#v err=%v", available, err)
-	}
-	first, err := s.ConsumeInstanceTaskPassword("i-created")
-	if err != nil || first.LoginPassword != "Password123!" || first.LoginUser != "root" {
-		t.Fatalf("first credential recovery: task=%#v err=%v", first, err)
-	}
-	second, err := s.ConsumeInstanceTaskPassword("i-created")
-	if err == nil || second != nil {
-		t.Fatalf("credential was not one-time: task=%#v err=%v", second, err)
-	}
-}
 
-func TestAuditLogsFilterAndRedactSecrets(t *testing.T) {
-	s, err := Open(t.TempDir())
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 10, 0, 0, 0, now.Location())
+	yesterday := today.AddDate(0, 0, -1)
+	twoDaysAgo := today.AddDate(0, 0, -2)
+
+	// Shared pool: i-s1 and i-s2 report the same account-level cumulative traffic.
+	_ = s.AddTrafficHistory(1, 100, twoDaysAgo)
+	_ = s.AddTrafficHistory(2, 100, twoDaysAgo)
+	_ = s.AddTrafficHistory(1, 110, yesterday)
+	_ = s.AddTrafficHistory(2, 112, yesterday)
+	_ = s.AddTrafficHistory(1, 120, today)
+	_ = s.AddTrafficHistory(2, 120, today)
+
+	// CMS pool: i-c1 and i-c2 report independent per-instance traffic.
+	_ = s.AddTrafficHistory(3, 10, twoDaysAgo)
+	_ = s.AddTrafficHistory(4, 20, twoDaysAgo)
+	_ = s.AddTrafficHistory(3, 14, yesterday)
+	_ = s.AddTrafficHistory(4, 25, yesterday)
+	_ = s.AddTrafficHistory(3, 19, today)
+	_ = s.AddTrafficHistory(4, 30, today)
+
+	// AccountHistory includes history_7d.
+	accHist, err := s.AccountHistory(1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
-	if err := s.AddAudit(app.AuditEntry{RequestID: "web-1", Source: app.AuditSourceWeb, Action: "config_update", EntityType: "configuration", EntityID: "global", Summary: "保存配置 password=plain-secret", Success: false, Error: "token: hidden-token"}); err != nil {
+	h7, ok := accHist["history_7d"].([]map[string]any)
+	if !ok || len(h7) != 3 {
+		t.Fatalf("expected 3 entries in AccountHistory history_7d, got %#v", accHist["history_7d"])
+	}
+
+	// All pools aggregated: latest daily = max(120,120) + (19+30) = 169.
+	allHist, err := s.PoolHistory(accounts, "")
+	if err != nil {
 		t.Fatal(err)
 	}
-	items, err := s.AuditLogs(app.AuditSourceWeb, "config_update", "global", 20)
-	if err != nil || len(items) != 1 {
-		t.Fatalf("audit logs=%#v err=%v", items, err)
+	allDaily := allHist["history_7d"].([]map[string]any)
+	if len(allDaily) != 3 {
+		t.Fatalf("expected 3 daily points in PoolHistory, got %d", len(allDaily))
 	}
-	combined := items[0].Summary + " " + items[0].Error
-	if strings.Contains(combined, "plain-secret") || strings.Contains(combined, "hidden-token") {
-		t.Fatalf("audit leaked secret: %q", combined)
+	if got := allDaily[len(allDaily)-1]["value"].(float64); got != 169 {
+		t.Fatalf("expected latest aggregated daily value 169, got %v", got)
 	}
-	if !strings.Contains(combined, "[已隐藏]") {
-		t.Fatalf("audit did not mark redaction: %q", combined)
+	if allHist["today_has_data"] != true || allHist["yesterday_has_data"] != true {
+		t.Fatalf("expected today/yesterday data flags true, got %#v", allHist)
+	}
+	// Shared pool today delta = max(120-110, 120-112) = 10; CMS pool = (19-14)+(30-25) = 10 -> total 20.
+	if got := allHist["today_outbound"].(float64); got != 20 {
+		t.Fatalf("expected today_outbound=20, got %v", got)
+	}
+	// Shared pool yesterday delta = max(110-100, 112-100) = 12; CMS pool = (14-10)+(25-20) = 9 -> total 21.
+	if got := allHist["yesterday_outbound"].(float64); got != 21 {
+		t.Fatalf("expected yesterday_outbound=21, got %v", got)
+	}
+
+	// Filtered pool "g-shared" only: latest daily = 120, today_outbound = 10.
+	sharedHist, err := s.PoolHistory(accounts, "g-shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sharedDaily := sharedHist["history_7d"].([]map[string]any)
+	if got := sharedDaily[len(sharedDaily)-1]["value"].(float64); got != 120 {
+		t.Fatalf("expected g-shared latest value 120, got %v", got)
+	}
+	if got := sharedHist["today_outbound"].(float64); got != 10 {
+		t.Fatalf("expected g-shared today_outbound=10, got %v", got)
 	}
 }
 

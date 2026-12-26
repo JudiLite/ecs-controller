@@ -17,7 +17,7 @@ func TestDeleteLastConfiguredAccountRemainsDeleted(t *testing.T) {
 	defer st.Close()
 	st.SaveGroups([]app.AccountGroup{{GroupKey: "g", AccessKeyID: "dummy", AccessKeySecret: "dummy", RegionID: "r"}})
 	st.UpsertAccount(app.Account{GroupKey: "g", AccessKeyID: "dummy", AccessKeySecret: "dummy", RegionID: "r", InstanceID: "i", InstanceStatus: "Running"})
-	srv := New(st, t.TempDir(), "")
+	srv := New(st, t.TempDir(), "", "setup-token", nil)
 	if err = srv.saveConfig(map[string]any{"Accounts": []any{}}); err != nil {
 		t.Fatal(err)
 	}
@@ -38,14 +38,16 @@ func TestSetupCannotResetAnInitializedPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	srv := New(st, t.TempDir(), "")
+	srv := New(st, t.TempDir(), "", "setup-token", nil)
 	req := httptest.NewRequest(http.MethodPost, "/?action=setup", strings.NewReader(`{"admin_username":"admin","admin_password":"admin-password","traffic_threshold":95}`))
+	req.Header.Set("X-Setup-Token", "setup-token")
 	w := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(w, req)
 	if w.Code != 200 {
 		t.Fatalf("initial setup rejected: %s", w.Body.String())
 	}
-	req = httptest.NewRequest(http.MethodPost, "/?action=setup", strings.NewReader(`{"admin_password":"replacement"}`))
+	req = httptest.NewRequest(http.MethodPost, "/?action=setup", strings.NewReader(`{"admin_username":"admin","admin_password":"replacement"}`))
+	req.Header.Set("X-Setup-Token", "setup-token")
 	w = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(w, req)
 	if w.Code != 403 || !st.CheckAdminPassword("admin-password") {

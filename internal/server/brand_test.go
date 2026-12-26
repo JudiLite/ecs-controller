@@ -16,7 +16,7 @@ func TestBrandNameConfigurationIsReturnedToTheClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	srv := New(st, t.TempDir(), "")
+	srv := New(st, t.TempDir(), "", "setup-token", nil)
 	if err := srv.saveConfig(map[string]any{
 		"traffic_threshold": 95,
 		"api_interval":      600,

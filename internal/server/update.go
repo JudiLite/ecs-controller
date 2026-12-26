@@ -63,6 +63,27 @@ type githubCommit struct {
 	HTMLURL string `json:"html_url"`
 }
 
+type updateVersionTag struct {
+	Name   string `json:"name"`
+	Commit struct {
+		SHA string `json:"sha"`
+	} `json:"commit"`
+}
+
+func versionTagsForCommits(tags []updateVersionTag) map[string]string {
+	versions := make(map[string]string, len(tags))
+	for _, tag := range tags {
+		commit := strings.ToLower(strings.TrimSpace(tag.Commit.SHA))
+		if !commitPattern.MatchString(commit) || !versionTagPattern.MatchString(tag.Name) {
+			continue
+		}
+		if _, exists := versions[commit]; !exists {
+			versions[commit] = tag.Name
+		}
+	}
+	return versions
+}
+
 type updateRequest struct {
 	RequestID     string `json:"request_id"`
 	TargetSHA     string `json:"target_sha"`

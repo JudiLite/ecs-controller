@@ -22,7 +22,7 @@ func logsTestServer(t *testing.T) (*Server, *store.Store) {
 	if err := st.CreateSession("logs-session", "logs-csrf", time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	return New(st, dir, "unused"), st
+	return New(st, dir, "unused", "setup-token", nil), st
 }
 
 func logsRequest(method, target, body string, csrf bool) *http.Request {

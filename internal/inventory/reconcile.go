@@ -260,6 +260,18 @@ func purgeIfGone(ctx context.Context, st *store.Store, account app.Account, grou
 }
 
 func confirmCloudMissing(ctx context.Context, client cloud.Client, region, instanceID string) (bool, error) {
+	return confirmMissing(ctx, client, region, instanceID)
+}
+
+func instanceKey(account app.Account) string {
+	identity := account.AccessKeyID
+	if identity == "" {
+		identity = account.GroupKey
+	}
+	return identity + "\x00" + account.RegionID + "\x00" + account.InstanceID
+}
+
+func confirmMissing(ctx context.Context, client cloud.Client, region, instanceID string) (bool, error) {
 	instance, err := client.DescribeInstance(ctx, region, instanceID)
 	if err != nil {
 		if cloud.IsNotFound(err) {

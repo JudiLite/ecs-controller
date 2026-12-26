@@ -29,7 +29,7 @@ func TestManualSyncDoesNotReportUnconfirmedInventoryAsSuccess(t *testing.T) {
 	defer st.Close()
 	st.SaveGroups([]app.AccountGroup{{GroupKey: "g", AccessKeyID: "ak", AccessKeySecret: "sk", RegionID: "r"}})
 	st.UpsertAccount(app.Account{AccessKeyID: "ak", AccessKeySecret: "sk", RegionID: "r", GroupKey: "g", InstanceID: "i", InstanceStatus: "Running"})
-	srv := New(st, t.TempDir(), "")
+	srv := New(st, t.TempDir(), "", "setup-token", nil)
 	srv.CloudFactory = func(app.Account) cloud.Client { return &incompleteInventory{} }
 	w := httptest.NewRecorder()
 	srv.syncAllInstances(w)
@@ -51,7 +51,7 @@ func TestManualRefreshPreservesExpiredReleaseTask(t *testing.T) {
 	id := rows[0].ID
 	st.EnqueueJob("release", "delete_instance", strconv.FormatInt(id, 10), map[string]any{})
 	st.DB.Exec(`UPDATE jobs SET status='running',locked_at=?`, time.Now().Add(-time.Hour).Unix())
-	srv := New(st, t.TempDir(), "")
+	srv := New(st, t.TempDir(), "", "setup-token", nil)
 	srv.CloudFactory = func(app.Account) cloud.Client {
 		return &fakeRefreshClient{describeErr: &cloud.APIError{Code: "InvalidInstanceId.NotFound"}}
 	}

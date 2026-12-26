@@ -31,7 +31,7 @@ func TestAccountEndpointRestoresSecretAndReturnsAllChecks(t *testing.T) {
 	if err := st.SaveGroups([]app.AccountGroup{{GroupKey: "saved", AccessKeyID: "test-key", AccessKeySecret: "saved-secret", RegionID: "cn-hongkong", SiteType: "international"}}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New(st, t.TempDir(), "unused")
+	srv := New(st, t.TempDir(), "unused", "setup-token", nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	request := httptest.NewRequest(http.MethodPost, "/index.php?action=test_account", nil).WithContext(ctx)
@@ -69,7 +69,7 @@ func TestAccountEndpointRejectsIncompleteInputBeforeCloudRequests(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer st.Close()
-	srv := New(st, t.TempDir(), "unused")
+	srv := New(st, t.TempDir(), "unused", "setup-token", nil)
 	srv.CloudFactory = func(app.Account) cloud.Client {
 		t.Fatal("invalid input reached cloud factory")
 		return nil
@@ -94,7 +94,7 @@ func TestAccountEndpointRequiresAdminAuthentication(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	srv := New(st, t.TempDir(), "unused")
+	srv := New(st, t.TempDir(), "unused", "setup-token", nil)
 	srv.CloudFactory = func(app.Account) cloud.Client {
 		t.Fatal("unauthenticated request reached cloud factory")
 		return nil
