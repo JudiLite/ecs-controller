@@ -314,8 +314,13 @@ download_release() {
         *) die "不支持的处理器架构：$(uname -m)" ;;
     esac
 
-    version=$(curl -fsSL --retry 3 "https://api.github.com/repos/$RELEASE_REPO/releases/latest" |
-        sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+    version=$(curl -fsSL --retry 3 "https://api.github.com/repos/$RELEASE_REPO/releases/latest" 2>/dev/null |
+        sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)
+    if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        version=$(curl -fsSLI --retry 3 -o /dev/null -w '%{url_effective}' \
+            "https://github.com/$RELEASE_REPO/releases/latest" 2>/dev/null |
+            sed -n 's#.*/releases/tag/\(v[0-9][^/]*\).*#\1#p' | head -n 1 || true)
+    fi
     [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "无法获取有效的最新版本。"
     asset="ecs-controller-linux-$arch.tar.gz"
     DOWNLOAD_WORK_DIR=$(mktemp -d)

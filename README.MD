@@ -270,6 +270,12 @@ Docker 部署完成后无需登录服务器手动重建镜像，在“关于 →
 sudo /opt/ecs-controller/setup.sh
 ```
 
+页面仍停在同一版本或提示 GitHub API 403 时，用最新部署脚本完成一次更新（会自动识别 Docker/原生部署）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/JudiLite/ecs-controller/main/setup.sh | sudo bash -s -- --update
+```
+
 仓库发布者需要在 GitHub Actions 中配置名为 `ECS_RELEASE_SIGNING_KEY` 的 Ed25519 PEM 私钥。私钥只能保存在 GitHub Actions Secret 中；仓库和程序只保存对应公钥。
 
 如果旧版本没有在线更新功能，重新运行一次安装命令即可。更新菜单不会改变现有部署方式和配置。

@@ -214,8 +214,13 @@ install_dependencies
 
 echo "正在查询 GitHub 最新版本..."
 release_json=$(curl -fsSL --retry 3 --connect-timeout 10 --max-time 60 \
-    "https://api.github.com/repos/$repo/releases/latest")
+    "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null || true)
 version=$(printf '%s\n' "$release_json" | sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+if ! printf '%s' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+    version=$(curl -fsSLI --retry 3 --connect-timeout 10 --max-time 60 -o /dev/null \
+        -w '%{url_effective}' "https://github.com/$repo/releases/latest" 2>/dev/null |
+        sed -n 's#.*/releases/tag/\(v[0-9][^/]*\).*#\1#p' | head -n 1 || true)
+fi
 if ! printf '%s' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
     echo "GitHub 最新发布版本无效：${version:-未找到版本}" >&2
     exit 1
