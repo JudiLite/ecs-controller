@@ -48,6 +48,7 @@ type Server struct {
 	previews       map[string]map[string]any
 	packageChecker func(githubRelease, string) bool
 	githubAPIBase  string
+	githubWebBase  string
 	trustedProxies []*net.IPNet
 }
 

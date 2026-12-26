@@ -1205,6 +1205,89 @@ func TestOnlineUpdateRequestRequiresUpdaterAndPersistsTarget(t *testing.T) {
 	}
 }
 
+func TestOnlineUpdateFallsBackToReleasesPagesWhenAPIRateLimited(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	targetCommit := strings.Repeat("b", 40)
+	const version = "v1.6.41"
+	assetNames := []string{
+		"checksums.txt",
+		"checksums.txt.sig",
+		"ecs-controller-linux-amd64.tar.gz",
+		"ecs-controller-linux-arm64.tar.gz",
+		"ecs-controller-windows-amd64.zip",
+		"ecs-controller-windows-arm64.zip",
+	}
+	githubAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"message":"API rate limit exceeded"}`, http.StatusForbidden)
+	}))
+	defer githubAPI.Close()
+	githubWeb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/JudiLite/ecs-controller/releases.atom":
+			fmt.Fprintf(w, `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><entry>
+<link rel="alternate" type="text/html" href="https://github.com/JudiLite/ecs-controller/releases/tag/%s"/>
+<content type="html">- test release</content>
+</entry></feed>`, version)
+		case "/JudiLite/ecs-controller/releases/tag/" + version:
+			fmt.Fprintf(w, `<a data-hovercard-type="commit" href="/JudiLite/ecs-controller/commit/%s">Commit</a>`, targetCommit)
+		case "/JudiLite/ecs-controller/releases/expanded_assets/" + version:
+			for _, name := range assetNames {
+				fmt.Fprintf(w, `<a href="/JudiLite/ecs-controller/releases/download/%s/%s">%s</a>`, version, name, name)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer githubWeb.Close()
+
+	previousCommit := app.Commit
+	app.Commit = strings.Repeat("a", 40)
+	defer func() { app.Commit = previousCommit }()
+
+	srv := New(st, t.TempDir(), "", "setup-token", nil)
+	srv.UpdateDir = t.TempDir()
+	srv.githubAPIBase = githubAPI.URL
+	srv.githubWebBase = githubWeb.URL
+	recorder := httptest.NewRecorder()
+	srv.checkForUpdate(recorder, httptest.NewRequest(http.MethodGet, "/index.php?action=check_update", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("update check status: %d body=%s", recorder.Code, recorder.Body.String())
+	}
+	var result map[string]any
+	if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result["success"] != true || result["package_available"] != true || result["update_available"] != true {
+		t.Fatalf("release page fallback was not detected: %#v", result)
+	}
+	latest, ok := result["latest"].(map[string]any)
+	if !ok || latest["version"] != version || latest["commit"] != targetCommit {
+		t.Fatalf("unexpected fallback release: %#v", result["latest"])
+	}
+
+	recorder = httptest.NewRecorder()
+	srv.startUpdate(recorder, httptest.NewRequest(http.MethodPost, "/index.php?action=start_update", nil), map[string]any{
+		"target_commit":  targetCommit,
+		"target_version": version,
+	})
+	if recorder.Code != http.StatusAccepted {
+		t.Fatalf("fallback update request status: %d body=%s", recorder.Code, recorder.Body.String())
+	}
+	raw, err := os.ReadFile(filepath.Join(srv.UpdateDir, "request.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), targetCommit) || !strings.Contains(string(raw), version) {
+		t.Fatalf("fallback update target was not persisted: %s", raw)
+	}
+}
+
 func TestUpdateStatusCompletesWhenControllerAlreadyRunsTargetCommit(t *testing.T) {
 	st, err := store.Open(t.TempDir())
 	if err != nil {

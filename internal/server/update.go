@@ -3,8 +3,10 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -23,14 +25,29 @@ const defaultUpdateRepo = "JudiLite/ecs-controller"
 var commitPattern = regexp.MustCompile(`^[a-fA-F0-9]{40}$`)
 var versionTagPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 var releaseNoteCommitLinkPattern = regexp.MustCompile(`\s*\(\[[^]]+\]\([^)]+\)\)\s*$`)
+var releaseCommitLinkPattern = regexp.MustCompile(`/commit/([a-fA-F0-9]{40})`)
+var releaseDownloadHrefPattern = regexp.MustCompile(`href="([^"]*?/releases/download/[^"]+)"`)
+
+type githubReleaseAsset struct {
+	Name string `json:"name"`
+}
 
 type githubRelease struct {
-	TagName string `json:"tag_name"`
-	HTMLURL string `json:"html_url"`
-	Body    string `json:"body"`
-	Assets  []struct {
-		Name string `json:"name"`
-	} `json:"assets"`
+	TagName string               `json:"tag_name"`
+	HTMLURL string               `json:"html_url"`
+	Body    string               `json:"body"`
+	Assets  []githubReleaseAsset `json:"assets"`
+}
+
+type releaseAtomFeed struct {
+	Entries []struct {
+		Link    releaseAtomLink `xml:"link"`
+		Content string          `xml:"content"`
+	} `xml:"entry"`
+}
+
+type releaseAtomLink struct {
+	Href string `xml:"href,attr"`
 }
 
 func summarizeReleaseNotes(body string) []string {
@@ -106,6 +123,17 @@ func (s *Server) updateAPIURL() string {
 	return "https://api.github.com"
 }
 
+func (s *Server) updateWebURL() string {
+	if base := strings.TrimRight(strings.TrimSpace(s.githubWebBase), "/"); base != "" {
+		return base
+	}
+	return "https://github.com"
+}
+
+func (s *Server) updateWebEndpoint(path string) string {
+	return s.updateWebURL() + "/" + s.updateRepository() + path
+}
+
 func (s *Server) updateConfigured() bool {
 	return strings.TrimSpace(s.UpdateDir) != ""
 }
@@ -170,25 +198,193 @@ func (s *Server) githubJSON(ctx context.Context, endpoint string, target any) er
 	return nil
 }
 
+func (s *Server) githubWebGet(ctx context.Context, endpoint string) ([]byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Accept", "text/html,application/atom+xml,application/xml;q=0.9,*/*;q=0.8")
+	request.Header.Set("User-Agent", "ecs-controller-update-check")
+	response, err := (&http.Client{Timeout: 8 * time.Second}).Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("GitHub 页面返回 HTTP %d", response.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+func releaseTagFromURL(rawURL string) string {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	for i := 0; i+1 < len(parts); i++ {
+		if parts[i] != "tag" {
+			continue
+		}
+		tag, err := url.PathUnescape(parts[i+1])
+		if err == nil && versionTagPattern.MatchString(tag) {
+			return tag
+		}
+	}
+	return ""
+}
+
+func releaseAssetNamesFromHTML(data []byte) []githubReleaseAsset {
+	assets := make([]githubReleaseAsset, 0)
+	seen := map[string]bool{}
+	for _, match := range releaseDownloadHrefPattern.FindAllStringSubmatch(string(data), -1) {
+		if len(match) < 2 {
+			continue
+		}
+		href := strings.SplitN(match[1], "?", 2)[0]
+		index := strings.LastIndex(href, "/")
+		if index < 0 {
+			continue
+		}
+		name, err := url.PathUnescape(href[index+1:])
+		if err != nil || name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		assets = append(assets, githubReleaseAsset{Name: name})
+	}
+	return assets
+}
+
+func (s *Server) releaseAssetsWeb(ctx context.Context, tag string) ([]githubReleaseAsset, error) {
+	fragment, fragmentErr := s.githubWebGet(ctx, s.updateWebEndpoint("/releases/expanded_assets/"+url.PathEscape(tag)))
+	if fragmentErr == nil {
+		if assets := releaseAssetNamesFromHTML(fragment); len(assets) > 0 {
+			return assets, nil
+		}
+	}
+	page, pageErr := s.githubWebGet(ctx, s.updateWebEndpoint("/releases/tag/"+url.PathEscape(tag)))
+	if pageErr != nil {
+		if fragmentErr != nil {
+			return nil, fmt.Errorf("发布资源列表：%v；发布页：%v", fragmentErr, pageErr)
+		}
+		return nil, pageErr
+	}
+	assets := releaseAssetNamesFromHTML(page)
+	if len(assets) == 0 {
+		return nil, errors.New("GitHub Release 页面没有发布包")
+	}
+	return assets, nil
+}
+
+func (s *Server) latestReleaseWeb(ctx context.Context) (githubRelease, error) {
+	data, err := s.githubWebGet(ctx, s.updateWebEndpoint("/releases.atom"))
+	if err != nil {
+		return githubRelease{}, err
+	}
+	var feed releaseAtomFeed
+	if err := xml.Unmarshal(data, &feed); err != nil {
+		return githubRelease{}, fmt.Errorf("GitHub Releases 页面数据无效: %w", err)
+	}
+	for _, entry := range feed.Entries {
+		tag := releaseTagFromURL(entry.Link.Href)
+		if tag == "" {
+			continue
+		}
+		assets, err := s.releaseAssetsWeb(ctx, tag)
+		if err != nil {
+			return githubRelease{}, err
+		}
+		return githubRelease{
+			TagName: tag,
+			HTMLURL: entry.Link.Href,
+			Body:    html.UnescapeString(entry.Content),
+			Assets:  assets,
+		}, nil
+	}
+	return githubRelease{}, errors.New("GitHub Releases 页面没有可用版本")
+}
+
+func (s *Server) releaseForVersionWeb(ctx context.Context, version string) (githubRelease, error) {
+	if !versionTagPattern.MatchString(version) {
+		return githubRelease{}, errors.New("GitHub Release 版本无效")
+	}
+	assets, err := s.releaseAssetsWeb(ctx, version)
+	if err != nil {
+		return githubRelease{}, err
+	}
+	return githubRelease{
+		TagName: version,
+		HTMLURL: s.updateWebEndpoint("/releases/tag/" + url.PathEscape(version)),
+		Assets:  assets,
+	}, nil
+}
+
+func (s *Server) resolveReleaseCommitWeb(ctx context.Context, version string) (githubCommit, error) {
+	data, err := s.githubWebGet(ctx, s.updateWebEndpoint("/releases/tag/"+url.PathEscape(version)))
+	if err != nil {
+		return githubCommit{}, err
+	}
+	match := releaseCommitLinkPattern.FindSubmatch(data)
+	if len(match) < 2 {
+		return githubCommit{}, errors.New("GitHub Release 页面缺少提交信息")
+	}
+	sha := strings.ToLower(string(match[1]))
+	if !commitPattern.MatchString(sha) {
+		return githubCommit{}, errors.New("GitHub Release 提交版本无效")
+	}
+	return githubCommit{SHA: sha, HTMLURL: s.updateRepositoryURL() + "/commit/" + sha}, nil
+}
+
 func (s *Server) latestRelease(ctx context.Context) (githubRelease, githubCommit, error) {
 	var release githubRelease
 	endpoint := fmt.Sprintf("%s/repos/%s/releases/latest", s.updateAPIURL(), s.updateRepository())
-	if err := s.githubJSON(ctx, endpoint, &release); err != nil {
-		return githubRelease{}, githubCommit{}, err
+	apiErr := s.githubJSON(ctx, endpoint, &release)
+	if apiErr == nil {
+		_, commit, err := s.resolveReleaseCommit(ctx, release)
+		if err == nil {
+			return release, commit, nil
+		}
+		apiErr = err
 	}
-	return s.resolveReleaseCommit(ctx, release)
+	webRelease, webErr := s.latestReleaseWeb(ctx)
+	if webErr != nil {
+		return githubRelease{}, githubCommit{}, fmt.Errorf("GitHub API：%v；Releases 页面：%v", apiErr, webErr)
+	}
+	commit, webErr := s.resolveReleaseCommitWeb(ctx, webRelease.TagName)
+	if webErr != nil {
+		return githubRelease{}, githubCommit{}, webErr
+	}
+	return webRelease, commit, nil
 }
 
 func (s *Server) releaseForVersion(ctx context.Context, version string) (githubRelease, githubCommit, error) {
 	var release githubRelease
 	endpoint := fmt.Sprintf("%s/repos/%s/releases/tags/%s", s.updateAPIURL(), s.updateRepository(), url.PathEscape(version))
-	if err := s.githubJSON(ctx, endpoint, &release); err != nil {
-		return githubRelease{}, githubCommit{}, err
+	apiErr := s.githubJSON(ctx, endpoint, &release)
+	if apiErr == nil {
+		if release.TagName != version {
+			return githubRelease{}, githubCommit{}, errors.New("GitHub Release 版本不匹配")
+		}
+		_, commit, err := s.resolveReleaseCommit(ctx, release)
+		if err == nil {
+			return release, commit, nil
+		}
+		apiErr = err
 	}
-	if release.TagName != version {
-		return githubRelease{}, githubCommit{}, errors.New("GitHub Release 版本不匹配")
+	webRelease, webErr := s.releaseForVersionWeb(ctx, version)
+	if webErr != nil {
+		return githubRelease{}, githubCommit{}, fmt.Errorf("GitHub API：%v；Releases 页面：%v", apiErr, webErr)
 	}
-	return s.resolveReleaseCommit(ctx, release)
+	commit, webErr := s.resolveReleaseCommitWeb(ctx, version)
+	if webErr != nil {
+		return githubRelease{}, githubCommit{}, webErr
+	}
+	return webRelease, commit, nil
 }
 
 func (s *Server) resolveReleaseCommit(ctx context.Context, release githubRelease) (githubRelease, githubCommit, error) {
@@ -197,13 +393,18 @@ func (s *Server) resolveReleaseCommit(ctx context.Context, release githubRelease
 	}
 	var commit githubCommit
 	endpoint := fmt.Sprintf("%s/repos/%s/commits/%s", s.updateAPIURL(), s.updateRepository(), url.PathEscape(release.TagName))
-	if err := s.githubJSON(ctx, endpoint, &commit); err != nil {
-		return githubRelease{}, githubCommit{}, err
+	apiErr := s.githubJSON(ctx, endpoint, &commit)
+	if apiErr == nil {
+		if !commitPattern.MatchString(commit.SHA) {
+			return githubRelease{}, githubCommit{}, errors.New("GitHub Release 提交版本无效")
+		}
+		return release, commit, nil
 	}
-	if !commitPattern.MatchString(commit.SHA) {
-		return githubRelease{}, githubCommit{}, errors.New("GitHub Release 提交版本无效")
+	webCommit, webErr := s.resolveReleaseCommitWeb(ctx, release.TagName)
+	if webErr != nil {
+		return githubRelease{}, githubCommit{}, fmt.Errorf("GitHub API：%v；Releases 页面：%v", apiErr, webErr)
 	}
-	return release, commit, nil
+	return release, webCommit, nil
 }
 
 func (s *Server) checkForUpdate(w http.ResponseWriter, r *http.Request) {
@@ -233,7 +434,7 @@ func (s *Server) checkForUpdate(w http.ResponseWriter, r *http.Request) {
 		result["current_url"] = s.updateRepositoryURL() + "/commit/" + currentCommit
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	release, latest, err := s.latestRelease(ctx)
 	if err != nil {
@@ -322,7 +523,7 @@ func (s *Server) startUpdate(w http.ResponseWriter, r *http.Request, data map[st
 		return
 	}
 
-	checkContext, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	checkContext, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	release, commit, err := s.releaseForVersion(checkContext, targetVersion)
 	if err != nil {
