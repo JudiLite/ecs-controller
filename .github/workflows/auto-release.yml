@@ -162,7 +162,7 @@ jobs:
           tag: ${{ steps.version.outputs.tag }}
           commit: ${{ github.sha }}
           name: ${{ steps.version.outputs.name }}
-          body: 同步上游 v2.0.7：新版界面、多级流量预警、高水位复核、软熔断、运行时间窗、Bark、只读 API Key、异地备份、显式 DNS 绑定与库存对账。无损换 IP 自动继承旧 EIP 的共享带宽包，支持手动绑定/非托管 EIP 并默认释放旧 EIP，失败可回退；新增 MNS 只读消息自动转发、账号权限检查中的 MNS 只读权限检查，以及可配置消息同步频率（10 分钟 / 30 分钟 / 1 小时 / 6 小时）；恢复分叉版的实例创建、定时开关机、管理员用户名、轮转分组与审计等管理能力；关于页移除打赏板块。
+          body: 同步上游 v2.0.7：新版界面、多级流量预警、高水位复核、软熔断、运行时间窗、Bark、只读 API Key、异地备份、显式 DNS 绑定与库存对账。无损换 IP 自动继承旧 EIP 的共享带宽包，支持手动绑定/非托管 EIP 并默认释放旧 EIP，失败可回退；新增 MNS 只读消息自动转发、账号权限检查中的 MNS 只读权限检查，以及可配置消息同步频率（10 分钟 / 30 分钟 / 1 小时 / 6 小时）；恢复分叉版的实例创建、定时开关机、管理员用户名、轮转分组与审计等管理能力；关于页移除打赏板块；修复在线更新检查误判预构建 Docker 镜像缺失的问题。
           artifacts: ${{ runner.temp }}/ecs-controller-release/*
           artifactErrorsFailBuild: true
           allowUpdates: false

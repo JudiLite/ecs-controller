@@ -88,4 +88,6 @@ test('template includes theme switcher, privacy toggle, Top-Nav, Hero Bento, uni
     assert.ok(template.includes('MNS 消息同步频率') && template.includes('mns_sync_interval'), 'runtime settings should expose the configurable MNS sync interval');
     assert.ok(!template.includes('about-donation-card') && !template.includes('打赏支持'), 'about settings should not include the donation card');
     assert.ok(!css.includes('about-donation-card'), 'donation card styles should be removed');
+    assert.ok(template.includes('updateInfo.value.package_available') && !template.includes('image_available'), 'online update availability should follow the release package flag');
+    assert.ok(!template.includes('预构建 Docker 镜像') && !template.includes('Docker 镜像尚未发布'), 'online update UI should describe release packages instead of Docker images');
 });

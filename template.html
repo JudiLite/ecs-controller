@@ -1213,8 +1213,8 @@
                                         <div v-if="updateInfo.configured === false || (updateInfo.message && updateInfo.configured !== false)" class="update-center-card__notice" :class="{ 'is-warning': updateInfo.configured === false }">
                                             <span class="update-center-card__notice-icon">{{ updateInfo.configured === false ? '!' : 'i' }}</span>
                                             <div>
-                                                <strong>{{ updateInfo.configured === false ? '当前部署不支持在线更新' : hasAvailableUpdate ? '已检测到可用镜像' : '检查结果' }}</strong>
-                                                <p>{{ updateInfo.configured === false ? '请使用 install.sh 更新；在线更新只会拉取已发布的 Docker 镜像。' : updateInfo.message }}</p>
+                                                <strong>{{ updateInfo.configured === false ? '当前部署不支持在线更新' : hasAvailableUpdate ? '已检测到可用更新包' : '检查结果' }}</strong>
+                                                <p>{{ updateInfo.configured === false ? '请使用 install.sh 更新；在线更新只会下载已发布的安装包。' : updateInfo.message }}</p>
                                             </div>
                                         </div>
                                     </div>
@@ -1630,7 +1630,7 @@
                                 {{ updateScreenCompleted ? '更新完成，正在刷新页面' : '正在更新' }}
                             </h2>
                             <p class="online-update-card__copy">
-                                {{ updateScreenCompleted ? '新版本已就绪，请稍候，页面将自动重新加载。' : '正在拉取预构建 Docker 镜像并重启服务，请不要关闭页面。' }}
+                                {{ updateScreenCompleted ? '新版本已就绪，请稍候，页面将自动重新加载。' : '正在下载并校验发布包并重启服务，请不要关闭页面。' }}
                             </p>
                         </div>
                     </div>
@@ -1657,7 +1657,7 @@
                         </div>
                     </div>
 
-                    <p class="online-update-card__footnote">更新只会拉取已发布的 Docker 镜像，不会在当前机器构建镜像。</p>
+                    <p class="online-update-card__footnote">更新只会下载已发布的安装包并校验签名，不会在当前机器编译。</p>
                 </div>
             </div>
         </transition>
@@ -3103,7 +3103,7 @@
                     current_version: 'dev',
                     current_commit: 'dev',
                     repository_url: '',
-                    image_available: false,
+                    package_available: false,
                     source_update_available: false,
                     update_available: false,
                     latest: null,
@@ -3113,7 +3113,7 @@
                 const updateReloadPending = ref(false);
                 const hasAvailableUpdate = computed(() => Boolean(
                     updateInfo.value.update_available &&
-                    updateInfo.value.image_available &&
+                    updateInfo.value.package_available &&
                     updateInfo.value.latest?.commit
                 ));
                 const hasVersionUpdate = computed(() => Boolean(
@@ -5200,7 +5200,7 @@
                     }
                     const currentVersion = info.current_version || '未知';
                     const latestVersion = info.latest?.version || '未知';
-                    const confirmed = await askConfirm(`当前版本：${currentVersion}；最新版本：${latestVersion}。更新将拉取预构建 Docker 镜像，不会在本机编译镜像。`, {
+                    const confirmed = await askConfirm(`当前版本：${currentVersion}；最新版本：${latestVersion}。更新将下载并校验 GitHub Release 发布包并重启服务。`, {
                         title: '确认立即更新？',
                         confirmLabel: '立即更新'
                     });
@@ -5219,9 +5219,9 @@
                         if (!data.success) {
                             if (!silent) openAlert(data.message || '检查更新失败', 'error');
                         } else if (data.configured === false) {
-                            if (!silent) openAlert(data.message || '当前部署未启用 Docker 在线更新', 'info');
-                        } else if (data.source_update_available && !data.image_available) {
-                            if (!silent) openAlert(data.message || '对应的预构建 Docker 镜像尚未发布，请稍后重试', 'info');
+                            if (!silent) openAlert(data.message || '当前部署未启用后台在线更新', 'info');
+                        } else if (data.source_update_available && !data.package_available) {
+                            if (!silent) openAlert(data.message || '对应的发布包或校验文件尚未发布，请稍后重试', 'info');
                         } else if (!data.update_available) {
                             if (!silent) openAlert('当前已是最新版本', 'success');
                         } else {

@@ -47,7 +47,6 @@ type Server struct {
 	backupMu       sync.Mutex
 	previews       map[string]map[string]any
 	packageChecker func(githubRelease, string) bool
-	imageChecker   func(context.Context, string) (bool, string, error)
 	githubAPIBase  string
 	trustedProxies []*net.IPNet
 }
