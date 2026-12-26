@@ -1193,6 +1193,59 @@ func (s *Server) saveConfig(data map[string]any) error {
 	return nil
 }
 
+// validateRemovedAccountGroups prevents an account group from disappearing
+// while one of its ECS instances is still referenced by a rotation group.
+// Removing the group would delete its instance records and leave the rotation
+// group with orphaned members.
+func (s *Server) validateRemovedAccountGroups(next []app.AccountGroup) error {
+	accountGroupIdentity := func(accessKeyID, regionID string) string {
+		return strings.TrimSpace(accessKeyID) + "|" + strings.ToLower(strings.TrimSpace(regionID))
+	}
+	previous, err := s.Store.LoadGroups()
+	if err != nil {
+		return err
+	}
+	remaining := make(map[string]bool, len(next))
+	for _, group := range next {
+		remaining[accountGroupIdentity(group.AccessKeyID, group.RegionID)] = true
+	}
+	removed := make(map[string]bool)
+	for _, group := range previous {
+		identity := accountGroupIdentity(group.AccessKeyID, group.RegionID)
+		if !remaining[identity] {
+			removed[identity] = true
+		}
+	}
+	if len(removed) == 0 {
+		return nil
+	}
+	instances, err := s.Store.LoadAccounts(false)
+	if err != nil {
+		return err
+	}
+	removedInstanceIDs := make(map[int64]bool)
+	for _, instance := range instances {
+		if removed[accountGroupIdentity(instance.AccessKeyID, instance.RegionID)] {
+			removedInstanceIDs[instance.ID] = true
+		}
+	}
+	if len(removedInstanceIDs) == 0 {
+		return nil
+	}
+	rotationGroups, err := s.Store.LoadRotationGroups()
+	if err != nil {
+		return err
+	}
+	for _, group := range rotationGroups {
+		for _, member := range group.Members {
+			if removedInstanceIDs[member.AccountID] {
+				return fmt.Errorf("该账号下的实例仍在分组“%s”中，请先从分组移除", group.Name)
+			}
+		}
+	}
+	return nil
+}
+
 func (s *Server) saveAccounts(data map[string]any) ([]string, error) {
 	var warnings []string
 	raw, ok := data["Accounts"].([]any)
@@ -1224,6 +1277,9 @@ func (s *Server) saveAccounts(data map[string]any) ([]string, error) {
 					groups = append(groups, g)
 				}
 			}
+		}
+		if err := s.validateRemovedAccountGroups(groups); err != nil {
+			return warnings, err
 		}
 		if err := s.Store.SaveGroups(groups); err != nil {
 			return warnings, err
