@@ -2347,6 +2347,7 @@ func (s *Server) replaceIP(w http.ResponseWriter, data map[string]any) {
 			RegionID:           a.RegionID,
 			OldAllocationID:    oldAllocationID,
 			OldIP:              oldIP,
+			OldEIPManaged:      a.EIPManaged,
 			NewAllocationID:    alloc,
 			NewIP:              ip,
 			BandwidthPackageID: packageID,

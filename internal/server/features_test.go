@@ -206,6 +206,64 @@ func TestLosslessEIPSwapKeepOldAndRollback(t *testing.T) {
 	}
 }
 
+func TestLosslessEIPSwapRollbackPreservesUnmanagedEIP(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	_ = st.UpsertAccount(app.Account{
+		AccessKeyID:       "ak",
+		AccessKeySecret:   "sk",
+		RegionID:          "cn-hongkong",
+		GroupKey:          "g1",
+		InstanceID:        "i-1",
+		InstanceStatus:    "Running",
+		MaxTraffic:        200,
+		PublicIPMode:      "eip",
+		EIPAllocationID:   "eip-manual",
+		EIPAddress:        "47.242.88.1",
+		PublicIP:          "47.242.88.1",
+		EIPManaged:        false,
+		InternetBandwidth: 10,
+	})
+
+	fc := &losslessFakeCloud{
+		profile: &app.EIPProfile{
+			AllocationID:       "eip-manual",
+			IPAddress:          "47.242.88.1",
+			RegionID:           "cn-hongkong",
+			ISP:                "BGP",
+			Bandwidth:          10,
+			InternetChargeType: "PayByTraffic",
+		},
+	}
+	hs, hc, csrf := loginTestServer(t, st, fc)
+	defer hs.Close()
+
+	code, body := postAuthedJSON(t, hc, hs.URL+"/index.php?action=replace_instance_ip", csrf, map[string]any{
+		"accountId": 1,
+		"keepOld":   true,
+	})
+	if code != 200 || body["success"] != true {
+		t.Fatalf("replace_instance_ip code=%d body=%#v", code, body)
+	}
+	sw, err := st.PendingEIPSwapByAccount(1)
+	if err != nil || sw == nil || sw.OldEIPManaged {
+		t.Fatalf("expected pending swap to remember unmanaged old EIP, got %+v err=%v", sw, err)
+	}
+
+	code, body = postAuthedJSON(t, hc, hs.URL+"/index.php?action=rollback_eip_swap", csrf, map[string]any{"accountId": 1})
+	if code != 200 || body["success"] != true {
+		t.Fatalf("rollback_eip_swap code=%d body=%#v", code, body)
+	}
+	acc, err := st.Account(1, false)
+	if err != nil || acc.EIPAllocationID != "eip-manual" || acc.EIPManaged {
+		t.Fatalf("expected rollback to restore unmanaged old EIP, got %+v err=%v", acc, err)
+	}
+}
+
 func TestLosslessEIPSwapDefaultsToReleaseAndAutoInheritsSharedPackage(t *testing.T) {
 	st, err := store.Open(t.TempDir())
 	if err != nil {

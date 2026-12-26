@@ -195,7 +195,7 @@ func (s *Store) migrate() error {
 		`CREATE TABLE IF NOT EXISTS passkey_challenges (id TEXT PRIMARY KEY, kind TEXT NOT NULL, session_id TEXT DEFAULT '', session_data TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS rotation_states (group_id TEXT NOT NULL, account_id INTEGER NOT NULL, last_start_date TEXT DEFAULT '', last_stop_date TEXT DEFAULT '', dns_updated_date TEXT DEFAULT '', last_error TEXT DEFAULT '', PRIMARY KEY(group_id, account_id))`,
 		`CREATE TABLE IF NOT EXISTS runtime_status (component_key TEXT PRIMARY KEY, label TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting', last_started_at INTEGER DEFAULT 0, last_success_at INTEGER DEFAULT 0, last_failure_at INTEGER DEFAULT 0, last_duration_ms INTEGER DEFAULT 0, next_run_at INTEGER DEFAULT 0, last_error TEXT DEFAULT '', detail TEXT DEFAULT '', updated_at INTEGER DEFAULT 0, sort_order INTEGER DEFAULT 0)`,
-		`CREATE TABLE IF NOT EXISTS eip_swaps (id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, instance_id TEXT NOT NULL, region_id TEXT NOT NULL, old_allocation_id TEXT NOT NULL, old_ip TEXT DEFAULT '', new_allocation_id TEXT NOT NULL, new_ip TEXT DEFAULT '', bandwidth_package_id TEXT DEFAULT '', profile_json TEXT DEFAULT '', status TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS eip_swaps (id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, instance_id TEXT NOT NULL, region_id TEXT NOT NULL, old_allocation_id TEXT NOT NULL, old_ip TEXT DEFAULT '', old_eip_managed INTEGER DEFAULT 0, new_allocation_id TEXT NOT NULL, new_ip TEXT DEFAULT '', bandwidth_package_id TEXT DEFAULT '', profile_json TEXT DEFAULT '', status TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS dns_bindings (id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, hostname TEXT NOT NULL, record_type TEXT DEFAULT 'A', proxied INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1, last_ip TEXT DEFAULT '', last_synced_at INTEGER DEFAULT 0, last_error TEXT DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS api_keys (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, key_prefix TEXT NOT NULL, key_hash TEXT UNIQUE NOT NULL, scope TEXT NOT NULL DEFAULT 'readonly', last_used_at INTEGER DEFAULT 0, created_at INTEGER NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS mns_seen_messages (queue_key TEXT NOT NULL, message_id TEXT NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY(queue_key, message_id))`,
@@ -222,6 +222,7 @@ func (s *Store) migrate() error {
 		{"ecs_create_tasks", "eip_allocation_id", "TEXT DEFAULT ''"},
 		{"ecs_create_tasks", "eip_address", "TEXT DEFAULT ''"},
 		{"ecs_create_tasks", "eip_managed", "INTEGER DEFAULT 0"},
+		{"eip_swaps", "old_eip_managed", "INTEGER DEFAULT 0"},
 	} {
 		if spec.column == "account_key_placeholder" {
 			continue

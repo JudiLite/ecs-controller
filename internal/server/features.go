@@ -148,7 +148,7 @@ func (s *Server) rollbackEIPSwap(w http.ResponseWriter, data map[string]any) {
 		"eip_address":       sw.OldIP,
 		"public_ip":         sw.OldIP,
 		"public_ip_mode":    "eip",
-		"eip_managed":       true,
+		"eip_managed":       sw.OldEIPManaged,
 	}); err != nil {
 		s.error(w, 500, "回退绑定已执行，但本地状态保存失败: "+err.Error())
 		return
@@ -166,6 +166,7 @@ func (s *Server) rollbackEIPSwap(w http.ResponseWriter, data map[string]any) {
 			"publicIpMode":            "eip",
 			"eipAllocationId":         sw.OldAllocationID,
 			"eipAddress":              sw.OldIP,
+			"eipManaged":              sw.OldEIPManaged,
 			"internetMaxBandwidthOut": a.InternetBandwidth,
 		},
 	})

@@ -141,6 +141,7 @@ type EIPSwap struct {
 	RegionID           string `json:"regionId"`
 	OldAllocationID    string `json:"oldAllocationId"`
 	OldIP              string `json:"oldIp"`
+	OldEIPManaged      bool   `json:"oldEipManaged"`
 	NewAllocationID    string `json:"newAllocationId"`
 	NewIP              string `json:"newIp"`
 	BandwidthPackageID string `json:"bandwidthPackageId"`
