@@ -25,6 +25,14 @@ test('CSS defines refined dark tokens, privacy mask, Hero Bento, and nowrap summ
     assert.ok(css.includes('.history-svg'));
 });
 
+test('fork admin username is preserved in login, first-run setup and security settings', () => {
+    assert.ok(template.includes('v-model.trim="usernameInput"'), 'login should ask for the admin username');
+    assert.ok(template.includes('v-model.trim="setupData.admin_username"'), 'first-run setup should ask for the admin username');
+    assert.ok(template.includes('v-model.trim="config.admin_username"'), 'security settings should allow changing the admin username');
+    assert.ok(template.includes("body: JSON.stringify({ username: usernameInput.value.trim(), password: passwordInput.value })"), 'login should submit username and password');
+    assert.ok(template.includes('admin_username: String(source.admin_username || \'\').trim()'), 'settings snapshot should track admin username changes');
+});
+
 test('template includes theme switcher, privacy toggle, Top-Nav, Hero Bento, unified workbench, IP copy, and SVG history', () => {
     assert.ok(template.includes("ecs_theme_mode"));
     assert.ok(template.includes("ecs_privacy_mode"));

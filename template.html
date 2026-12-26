@@ -49,10 +49,19 @@
                     <p class="auth-brand__lead">{{ passwordLoginEnabled ? '登录后查看实例状态、流量用量、定时策略和系统日志。' : '密码登录已关闭，请使用 Passkey 验证后进入控制台。' }}</p>
                     <div v-if="passwordLoginEnabled">
                         <input
+                            v-model.trim="usernameInput"
+                            @keyup.enter="performLogin"
+                            type="text"
+                            class="glass-input mt-6"
+                            autocomplete="username"
+                            placeholder="请输入管理员用户名"
+                        >
+                        <input
                             v-model="passwordInput"
                             @keyup.enter="performLogin"
                             type="password"
-                            class="glass-input mt-6"
+                            class="glass-input mt-3"
+                            autocomplete="current-password"
                             placeholder="请输入管理员密码"
                         >
                         <div class="login-gate-actions flex">
@@ -976,6 +985,11 @@
                                 <header class="settings-section__head"><h3>登录安全</h3></header>
                                 <div class="settings-fields">
                                     <div class="settings-field">
+                                        <label for="admin-username">管理员用户名</label>
+                                        <input id="admin-username" v-model.trim="config.admin_username" type="text" class="glass-input" minlength="3" maxlength="32" autocomplete="username" placeholder="3-32 位字母、数字或 _ - .">
+                                        <p class="settings-hint">修改后需使用新的用户名登录。</p>
+                                    </div>
+                                    <div class="settings-field">
                                         <label for="admin-password">管理员密码</label>
                                         <input id="admin-password" v-model="config.admin_password" type="password" class="glass-input" autocomplete="new-password" placeholder="留空表示不修改，至少 6 位">
                                     </div>
@@ -1675,7 +1689,8 @@
                     </div>
                 </div>
                 <p class="auth-brand__lead">验证管理员身份后继续进入控制台。</p>
-                <input v-model="passwordInput" type="password" class="glass-input mt-6" placeholder="请输入管理员密码">
+                <input v-model.trim="usernameInput" type="text" class="glass-input mt-6" autocomplete="username" placeholder="请输入管理员用户名">
+                <input v-model="passwordInput" @keyup.enter="performLogin" type="password" class="glass-input mt-3" autocomplete="current-password" placeholder="请输入管理员密码">
                 <div class="mt-5 flex gap-3">
                     <button @click="showLoginModal = false" class="ghost-button flex-1">取消</button>
                     <button @click="performLogin" class="solid-button flex-1">登录</button>
@@ -2414,7 +2429,7 @@
                         <h2 class="setup-title">初始化 {{ appBrandName }}</h2>
                     </div>
                 </div>
-                <p class="setup-desc">设置管理员密码、流量保护阈值和默认停机方式，完成后即可开始管理 ECS 实例。</p>
+                <p class="setup-desc">设置管理员用户名和密码、流量保护阈值以及默认停机方式，完成后即可开始管理 ECS 实例。</p>
 
                 <div class="setup-form">
                     <div>
@@ -2422,8 +2437,12 @@
                         <input v-model="setupData.setup_token" type="password" class="glass-input" placeholder="由服务启动日志提供">
                     </div>
                     <div>
+                        <label class="field-label">管理员用户名</label>
+                        <input v-model.trim="setupData.admin_username" type="text" class="glass-input" minlength="3" maxlength="32" autocomplete="username" placeholder="3-32 位字母、数字或 _ - .">
+                    </div>
+                    <div>
                         <label class="field-label">管理员密码</label>
-                        <input v-model="setupData.admin_password" type="password" class="glass-input" placeholder="请输入管理员密码，至少 6 位">
+                        <input v-model="setupData.admin_password" type="password" class="glass-input" autocomplete="new-password" placeholder="请输入管理员密码，至少 6 位">
                     </div>
                     <div class="setup-row">
                         <div>
@@ -2446,7 +2465,7 @@
                 </div>
 
                 <div class="setup-actions">
-                    <button @click="performSetup" class="solid-button" :disabled="!setupData.admin_password">初始化系统</button>
+                    <button @click="performSetup" class="solid-button" :disabled="!setupData.admin_username || !setupData.admin_password">初始化系统</button>
                 </div>
             </div>
         </div>
@@ -2844,6 +2863,7 @@
                 });
 
                 const createDefaultConfig = () => ({
+                    admin_username: '',
                     admin_password: '',
                     password_login_enabled: true,
                     traffic_threshold: 95,
@@ -3058,6 +3078,7 @@
                 const initialWorkspaceLoading = ref(false);
                 const checkingLogin = ref(true);
                 const showLoginModal = ref(false);
+                const usernameInput = ref('');
                 const passwordInput = ref('');
                 const criticalError = ref(null);
                 const isAdmin = ref(false);
@@ -3415,6 +3436,7 @@
                 const ecsDiskHint = ref('请选择账号并填写实例规格后获取硬盘类型。');
                 const setupData = ref({
                     setup_token: '',
+                    admin_username: '',
                     admin_password: '',
                     traffic_threshold: 95,
                     shutdown_mode: 'KeepCharging'
@@ -4709,6 +4731,7 @@
                 const buildSettingsSnapshot = (value) => {
                     const source = value || {};
                     return JSON.stringify({
+                        admin_username: String(source.admin_username || '').trim(),
                         admin_password: source.admin_password || '',
                         password_login_enabled: source.password_login_enabled !== false,
                         traffic_threshold: Number(source.traffic_threshold || 95),
@@ -5360,6 +5383,10 @@
 
                 const persistConfig = async (successMessage = '系统设置已保存', scope = 'settings') => {
                     if (scope === 'accounts' && !validateAccounts()) return;
+                    if (scope === 'settings' && !String(config.value.admin_username || '').trim()) {
+                        openAlert('管理员用户名不能为空', 'error');
+                        return false;
+                    }
                     const payload = scope === 'accounts'
                         ? { save_scope: 'accounts', Accounts: JSON.parse(JSON.stringify(config.value.Accounts)) }
                         : { ...JSON.parse(buildSettingsSnapshot(config.value)), save_scope: 'settings' };
@@ -6698,6 +6725,7 @@
                         if (!finishRes.ok || !finishData.success) {
                             throw new Error(finishData.message || 'Passkey 登录失败');
                         }
+                        usernameInput.value = '';
                         passwordInput.value = '';
                         showLoginModal.value = false;
                         isAdmin.value = true;
@@ -6716,16 +6744,21 @@
                         openAlert('密码登录已关闭，请使用 Passkey 登录', 'error');
                         return;
                     }
+                    if (!usernameInput.value.trim() || !passwordInput.value) {
+                        openAlert('请输入管理员用户名和密码', 'error');
+                        return;
+                    }
                     try {
                         const res = await fetch('index.php?action=login', {
                             method: 'POST',
-                            body: JSON.stringify({ password: passwordInput.value })
+                            body: JSON.stringify({ username: usernameInput.value.trim(), password: passwordInput.value })
                         });
                         const data = await res.json();
                         if (!data.success) {
                             openAlert(data.message || '登录失败', 'error');
                             return;
                         }
+                        usernameInput.value = '';
                         passwordInput.value = '';
                         showLoginModal.value = false;
                         isAdmin.value = true;
@@ -7144,6 +7177,7 @@
                     passkeySupportHint,
                     passkeyBusy,
                     accountOptions,
+                    usernameInput,
                     passwordInput,
                     reloadPage,
                     savingAccountModal,
