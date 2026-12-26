@@ -81,6 +81,8 @@ test('template includes theme switcher, privacy toggle, Top-Nav, Hero Bento, uni
     assert.ok(template.includes("validLogTabs = ['action', 'heartbeat', 'audit']"), 'audit log tab should remain available');
     assert.ok(template.includes('viewInitialCredential') && template.includes('get_instance_initial_credential'), 'initial credential retrieval should remain available');
     assert.ok(template.includes('eipSwapKeepOld = ref(false)'), 'old EIP should be released by default');
+    const canReplaceIpSource = (template.match(/const canReplaceIp = [\s\S]*?\n\s*};/) || [''])[0];
+    assert.ok(canReplaceIpSource.includes('publicIpMode') && canReplaceIpSource.includes('eipAllocationId') && !canReplaceIpSource.includes('eipManaged'), 'manually bound and unmanaged EIPs should be replaceable');
     assert.ok(template.includes('showEipSwapModal && eipSwapTarget') && template.includes('class="account-modal-overlay modal-top"'), 'nested EIP modal should render above instance detail');
     assert.ok(css.includes('.account-modal-overlay.modal-top') && css.includes('z-index: 70'), 'nested modals should have a higher stacking layer');
 });

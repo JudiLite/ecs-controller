@@ -279,6 +279,64 @@ func TestLosslessEIPSwapDefaultsToReleaseAndAutoInheritsSharedPackage(t *testing
 	}
 }
 
+func TestLosslessEIPSwapSupportsUnmanagedEIP(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	_ = st.UpsertAccount(app.Account{
+		AccessKeyID:       "ak",
+		AccessKeySecret:   "sk",
+		RegionID:          "cn-hongkong",
+		GroupKey:          "g1",
+		InstanceID:        "i-1",
+		InstanceStatus:    "Running",
+		MaxTraffic:        200,
+		PublicIPMode:      "eip",
+		EIPAllocationID:   "eip-manual",
+		EIPAddress:        "47.242.88.1",
+		PublicIP:          "47.242.88.1",
+		EIPManaged:        false,
+		InternetBandwidth: 10,
+	})
+
+	fc := &losslessFakeCloud{
+		profile: &app.EIPProfile{
+			AllocationID:       "eip-manual",
+			IPAddress:          "47.242.88.1",
+			RegionID:           "cn-hongkong",
+			ISP:                "BGP",
+			Bandwidth:          10,
+			InternetChargeType: "PayByTraffic",
+		},
+	}
+	hs, hc, csrf := loginTestServer(t, st, fc)
+	defer hs.Close()
+
+	code, body := postAuthedJSON(t, hc, hs.URL+"/index.php?action=inspect_eip", csrf, map[string]any{"accountId": 1})
+	if code != 200 || body["success"] != true {
+		t.Fatalf("inspect_eip for unmanaged EIP code=%d body=%#v", code, body)
+	}
+	profile, ok := body["profile"].(map[string]any)
+	if !ok || profile["allocationId"] != "eip-manual" || profile["bandwidth"] != float64(10) {
+		t.Fatalf("unmanaged EIP profile missing: %#v", body["profile"])
+	}
+
+	code, body = postAuthedJSON(t, hc, hs.URL+"/index.php?action=replace_instance_ip", csrf, map[string]any{"accountId": 1})
+	if code != 200 || body["success"] != true {
+		t.Fatalf("replace_instance_ip for unmanaged EIP code=%d body=%#v", code, body)
+	}
+	if len(fc.released) != 1 || fc.released[0] != "eip-manual" {
+		t.Fatalf("expected manually bound old EIP to be released by default, got %v", fc.released)
+	}
+	acc, err := st.Account(1, false)
+	if err != nil || acc.EIPAllocationID != "eip-new-1" || acc.PublicIP != "47.242.88.2" || !acc.EIPManaged {
+		t.Fatalf("expected replacement to manage the new EIP, got %+v err=%v", acc, err)
+	}
+}
+
 func TestLosslessEIPSwapKeepsOldIPWhenSharedPackageJoinFails(t *testing.T) {
 	st, err := store.Open(t.TempDir())
 	if err != nil {

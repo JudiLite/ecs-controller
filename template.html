@@ -5785,7 +5785,7 @@
                 };
 
                 const canReplaceIp = (inst) => {
-                    return isAdmin.value && inst && !inst.operationLocked && inst.instanceStatus !== 'Releasing' && inst.publicIpMode === 'eip' && !!inst.eipManaged;
+                    return isAdmin.value && inst && !inst.operationLocked && inst.instanceStatus !== 'Releasing' && inst.publicIpMode === 'eip' && !!inst.eipAllocationId;
                 };
 
                 const controlInstance = async (accountId, action) => {

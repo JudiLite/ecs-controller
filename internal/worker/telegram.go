@@ -489,7 +489,7 @@ func (w *Worker) telegramReplaceConfirm(ctx context.Context, userID, chatID stri
 		return "", nil, fmt.Errorf("实例不存在或已被清理")
 	}
 	if a.PublicIPMode != "eip" || a.EIPAllocationID == "" {
-		return "", nil, fmt.Errorf("当前实例没有可更换的托管 EIP")
+		return "", nil, fmt.Errorf("当前实例没有可识别的 EIP，无法更换公网 IP")
 	}
 	client := w.clientForAccount(*a)
 	if client == nil {
@@ -541,7 +541,7 @@ func (w *Worker) replaceTelegramIP(ctx context.Context, id int64) (string, error
 		return "", fmt.Errorf("实例不存在或已被清理")
 	}
 	if a.PublicIPMode != "eip" || a.EIPAllocationID == "" {
-		return "", fmt.Errorf("当前实例没有可更换的托管 EIP")
+		return "", fmt.Errorf("当前实例没有可识别的 EIP，无法更换公网 IP")
 	}
 	client := w.clientForAccount(*a)
 	if client == nil {

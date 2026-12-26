@@ -20,8 +20,8 @@ func (s *Server) inspectEIP(w http.ResponseWriter, data map[string]any) {
 		s.error(w, 404, "实例不存在")
 		return
 	}
-	if a.PublicIPMode != "eip" || !a.EIPManaged || a.EIPAllocationID == "" {
-		s.error(w, 400, "当前实例不是系统托管 EIP")
+	if a.PublicIPMode != "eip" || a.EIPAllocationID == "" {
+		s.error(w, 400, "当前实例没有可识别的 EIP，无法更换公网 IP")
 		return
 	}
 	client := s.Cloud
@@ -531,22 +531,22 @@ func (s *Server) widgetSummary(w http.ResponseWriter, r *http.Request) {
 func remoteBackupSettings(m map[string]string) map[string]any {
 	lastAt, _ := strconv.ParseInt(m["remote_backup_last_at"], 10, 64)
 	return map[string]any{
-		"enabled":       settingBool(m["remote_backup_enabled"], false),
-		"type":          fallback(m["remote_backup_type"], "webdav"),
+		"enabled":        settingBool(m["remote_backup_enabled"], false),
+		"type":           fallback(m["remote_backup_type"], "webdav"),
 		"interval_hours": numberString(m["remote_backup_interval_hours"], 24),
-		"retain":        numberString(m["remote_backup_retain"], 7),
-		"password":      masked(m["remote_backup_password"]),
-		"webdav_url":    m["remote_backup_webdav_url"],
-		"webdav_user":   m["remote_backup_webdav_user"],
-		"webdav_pass":   masked(m["remote_backup_webdav_pass"]),
-		"s3_endpoint":   m["remote_backup_s3_endpoint"],
-		"s3_region":     fallback(m["remote_backup_s3_region"], "us-east-1"),
-		"s3_bucket":     m["remote_backup_s3_bucket"],
-		"s3_prefix":     m["remote_backup_prefix"],
-		"s3_access_key": m["remote_backup_s3_access_key"],
-		"s3_secret_key": masked(m["remote_backup_s3_secret_key"]),
-		"last_at":       lastAt,
-		"last_status":   m["remote_backup_last_status"],
-		"last_error":    m["remote_backup_last_error"],
+		"retain":         numberString(m["remote_backup_retain"], 7),
+		"password":       masked(m["remote_backup_password"]),
+		"webdav_url":     m["remote_backup_webdav_url"],
+		"webdav_user":    m["remote_backup_webdav_user"],
+		"webdav_pass":    masked(m["remote_backup_webdav_pass"]),
+		"s3_endpoint":    m["remote_backup_s3_endpoint"],
+		"s3_region":      fallback(m["remote_backup_s3_region"], "us-east-1"),
+		"s3_bucket":      m["remote_backup_s3_bucket"],
+		"s3_prefix":      m["remote_backup_prefix"],
+		"s3_access_key":  m["remote_backup_s3_access_key"],
+		"s3_secret_key":  masked(m["remote_backup_s3_secret_key"]),
+		"last_at":        lastAt,
+		"last_status":    m["remote_backup_last_status"],
+		"last_error":     m["remote_backup_last_error"],
 	}
 }
