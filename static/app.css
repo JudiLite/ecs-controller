@@ -2688,7 +2688,7 @@ input[type="number"]::-webkit-inner-spin-button {
     gap: 0;
 }
 
-.settings-workspace .metric-card:not(.update-center-card):not(.about-donation-card) {
+.settings-workspace .metric-card:not(.update-center-card) {
     border: 0;
     border-radius: 0;
     padding: 0;
@@ -3333,80 +3333,9 @@ input[type="number"]::-webkit-inner-spin-button {
 
 .about-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(250px, .7fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     align-items: start;
-}
-
-.about-donation-card {
-    display: grid;
-    gap: 14px;
-    align-content: start;
-    background:
-        linear-gradient(145deg, color-mix(in srgb, var(--panel) 90%, transparent), color-mix(in srgb, var(--accent-light) 32%, var(--panel)));
-}
-
-.about-donation-card__head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px;
-}
-
-.about-donation-card__badge {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
-    border-radius: 11px;
-    background: var(--accent-light);
-    color: var(--accent-strong);
-    font-size: .86rem;
-    font-weight: 900;
-}
-
-.about-donation-card__copy {
-    margin: 4px 0 0;
-    color: var(--muted);
-    font-size: .75rem;
-    line-height: 1.6;
-}
-
-.about-donation-card__code {
-    display: block;
-    width: min(100%, 230px);
-    margin: 2px auto 0;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: #fff;
-    box-shadow: 0 12px 26px color-mix(in srgb, var(--canvas) 16%, transparent);
-}
-
-.about-donation-card__wallets {
-    display: grid;
-    gap: 7px;
-    margin: 0;
-    padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--control-bg) 76%, var(--panel));
-    color: var(--muted);
-    font-size: .68rem;
-    line-height: 1.5;
-}
-
-.about-donation-card__wallets code {
-    color: var(--text);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-    font-size: .66rem;
-    overflow-wrap: anywhere;
-}
-
-@media (max-width: 1080px) {
-    .about-grid {
-        grid-template-columns: 1fr;
-    }
 }
 
 @media (max-width: 600px) {
