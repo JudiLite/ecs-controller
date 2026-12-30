@@ -599,10 +599,6 @@ func (s *Server) publicRotationGroups() []app.RotationGroup {
 
 func (s *Server) config(w http.ResponseWriter) {
 	settings := s.Store.Settings()
-	mnsSyncInterval := numberString(settings["mns_sync_interval"], 600)
-	if mnsSyncInterval < 600 || mnsSyncInterval > 21600 {
-		mnsSyncInterval = 600
-	}
 	groups, _ := s.Store.LoadGroups()
 	rotationGroups := s.publicRotationGroups()
 	accounts, _ := s.Store.LoadAccounts(false)
@@ -660,7 +656,6 @@ func (s *Server) config(w http.ResponseWriter) {
 		"traffic_threshold": numberString(settings["traffic_threshold"], 95), "traffic_warnings": settings["traffic_warnings"], "high_sample_confirm": settings["high_sample_confirm"] == "1",
 		"shutdown_mode": fallback(settings["shutdown_mode"], "KeepCharging"), "threshold_action": fallback(settings["threshold_action"], "stop_and_notify"),
 		"keep_alive": settings["keep_alive"] == "1", "monthly_auto_start": settings["monthly_auto_start"] == "1", "api_interval": numberString(settings["api_interval"], 600),
-		"mns_sync_interval":      mnsSyncInterval,
 		"inventory_sync_enabled": settingBool(settings["inventory_sync_enabled"], true), "inventory_sync_interval": numberString(settings["inventory_sync_interval"], 3600),
 		"enable_billing": settings["enable_billing"] == "1", "billing_cost_threshold": numberString(settings["billing_cost_threshold"], 0), "billing_balance_threshold": numberString(settings["billing_balance_threshold"], 0),
 		"AppBrand":     map[string]any{"name": fallback(settings["app_name"], "ECS 控制台"), "logo_url": settings["app_logo_url"]},
@@ -1039,10 +1034,6 @@ func (s *Server) saveConfig(data map[string]any) error {
 	if interval < 30 || interval > 86400 {
 		return fmt.Errorf("API 间隔必须在 30 到 86400 秒之间")
 	}
-	mnsInterval := number(data["mns_sync_interval"], 600)
-	if mnsInterval < 600 || mnsInterval > 21600 {
-		return fmt.Errorf("MNS 消息同步间隔必须在 10 分钟到 6 小时之间")
-	}
 	inventoryInterval := number(data["inventory_sync_interval"], 3600)
 	if inventoryInterval < 1800 || inventoryInterval > 86400 {
 		return fmt.Errorf("账号清单同步间隔必须在 1800 到 86400 秒之间")
@@ -1068,7 +1059,7 @@ func (s *Server) saveConfig(data map[string]any) error {
 			return err
 		}
 	}
-	for key, value := range map[string]any{"traffic_threshold": threshold, "shutdown_mode": fallback(stringValue(data["shutdown_mode"]), "KeepCharging"), "threshold_action": fallback(stringValue(data["threshold_action"]), "stop_and_notify"), "keep_alive": bool01(data["keep_alive"]), "monthly_auto_start": bool01(data["monthly_auto_start"]), "api_interval": interval, "mns_sync_interval": mnsInterval, "inventory_sync_enabled": bool01(inventoryEnabled), "inventory_sync_interval": inventoryInterval, "enable_billing": bool01(data["enable_billing"]), "billing_cost_threshold": billingCostThreshold, "billing_balance_threshold": billingBalanceThreshold, "password_login_enabled": bool01(passwordLoginEnabled)} {
+	for key, value := range map[string]any{"traffic_threshold": threshold, "shutdown_mode": fallback(stringValue(data["shutdown_mode"]), "KeepCharging"), "threshold_action": fallback(stringValue(data["threshold_action"]), "stop_and_notify"), "keep_alive": bool01(data["keep_alive"]), "monthly_auto_start": bool01(data["monthly_auto_start"]), "api_interval": interval, "inventory_sync_enabled": bool01(inventoryEnabled), "inventory_sync_interval": inventoryInterval, "enable_billing": bool01(data["enable_billing"]), "billing_cost_threshold": billingCostThreshold, "billing_balance_threshold": billingBalanceThreshold, "password_login_enabled": bool01(passwordLoginEnabled)} {
 		if err := s.Store.SetSetting(key, fmt.Sprint(value)); err != nil {
 			return err
 		}

@@ -198,12 +198,21 @@ func (s *Store) migrate() error {
 		`CREATE TABLE IF NOT EXISTS eip_swaps (id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, instance_id TEXT NOT NULL, region_id TEXT NOT NULL, old_allocation_id TEXT NOT NULL, old_ip TEXT DEFAULT '', old_eip_managed INTEGER DEFAULT 0, new_allocation_id TEXT NOT NULL, new_ip TEXT DEFAULT '', bandwidth_package_id TEXT DEFAULT '', profile_json TEXT DEFAULT '', status TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS dns_bindings (id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, hostname TEXT NOT NULL, record_type TEXT DEFAULT 'A', proxied INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1, last_ip TEXT DEFAULT '', last_synced_at INTEGER DEFAULT 0, last_error TEXT DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS api_keys (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, key_prefix TEXT NOT NULL, key_hash TEXT UNIQUE NOT NULL, scope TEXT NOT NULL DEFAULT 'readonly', last_used_at INTEGER DEFAULT 0, created_at INTEGER NOT NULL)`,
-		`CREATE TABLE IF NOT EXISTS mns_seen_messages (queue_key TEXT NOT NULL, message_id TEXT NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY(queue_key, message_id))`,
-		`CREATE INDEX IF NOT EXISTS idx_mns_seen_messages_time ON mns_seen_messages(seen_at)`,
 	}
 	for _, statement := range statements {
 		if _, err := s.DB.Exec(statement); err != nil {
 			return fmt.Errorf("migrate schema: %w", err)
+		}
+	}
+	// MNS message forwarding was removed in v1.1.8. Clear the stale runtime
+	// row and polling setting so upgraded installations do not display or use
+	// the removed feature state.
+	for _, statement := range []string{
+		`DELETE FROM runtime_status WHERE component_key = 'mns_forward'`,
+		`DELETE FROM settings WHERE key = 'mns_sync_interval'`,
+	} {
+		if _, err := s.DB.Exec(statement); err != nil {
+			return fmt.Errorf("clean removed MNS state: %w", err)
 		}
 	}
 	// PHP versions before v1.6 used access_key_id in traffic tables. Add the

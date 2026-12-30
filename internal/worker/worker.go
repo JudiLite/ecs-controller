@@ -25,7 +25,6 @@ type Worker struct {
 	CloudFactory            func(app.AccountGroup) cloud.Client
 	DNSUpdater              ddns.Updater
 	InventorySync           func(context.Context) (int, error)
-	MNSClientFactory        func(app.AccountGroup) (MNSClient, error)
 	Log                     *log.Logger
 	telegramConflictLastLog int64
 }

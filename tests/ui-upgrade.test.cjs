@@ -85,7 +85,7 @@ test('template includes theme switcher, privacy toggle, Top-Nav, Hero Bento, uni
     assert.ok(canReplaceIpSource.includes('publicIpMode') && canReplaceIpSource.includes('eipAllocationId') && !canReplaceIpSource.includes('eipManaged'), 'manually bound and unmanaged EIPs should be replaceable');
     assert.ok(template.includes('showEipSwapModal && eipSwapTarget') && template.includes('class="account-modal-overlay modal-top"'), 'nested EIP modal should render above instance detail');
     assert.ok(css.includes('.account-modal-overlay.modal-top') && css.includes('z-index: 70'), 'nested modals should have a higher stacking layer');
-    assert.ok(template.includes('MNS 消息同步频率') && template.includes('mns_sync_interval'), 'runtime settings should expose the configurable MNS sync interval');
+    assert.ok(!template.includes('MNS 消息同步频率') && !template.includes('mns_sync_interval'), 'runtime settings should not expose the removed MNS sync interval');
     assert.ok(!template.includes('about-donation-card') && !template.includes('打赏支持'), 'about settings should not include the donation card');
     assert.ok(!css.includes('about-donation-card'), 'donation card styles should be removed');
     assert.ok(template.includes('updateInfo.value.package_available') && !template.includes('image_available'), 'online update availability should follow the release package flag');

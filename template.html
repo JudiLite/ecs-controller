@@ -892,16 +892,6 @@
                                             { value: 1800, label: '30 分钟' }
                                         ]" ></app-select>
                                     </div>
-                                    <div class="settings-field">
-                                        <label class="field-label">MNS 消息同步频率</label>
-                                        <app-select v-model="config.mns_sync_interval" class="glass-select" :options="[
-                                            { value: 600, label: '10 分钟' },
-                                            { value: 1800, label: '30 分钟' },
-                                            { value: 3600, label: '1 小时' },
-                                            { value: 21600, label: '6 小时' }
-                                        ]" ></app-select>
-                                        <p class="settings-hint">保存后按新间隔轮询 MNS 队列；只在已配置通知渠道时读取消息。</p>
-                                    </div>
                                     <div class="settings-subsection">
                                         <h4>账号实例清单</h4>
                                         <label class="settings-toggle">
@@ -2979,7 +2969,6 @@
                     keep_alive: false,
                     monthly_auto_start: false,
                     api_interval: 600,
-                    mns_sync_interval: 600,
                     inventory_sync_enabled: true,
                     inventory_sync_interval: 3600,
                     enable_billing: false,
@@ -4889,7 +4878,6 @@
                         keep_alive: !!source.keep_alive,
                         monthly_auto_start: !!source.monthly_auto_start,
                         api_interval: Number(source.api_interval || 600),
-                        mns_sync_interval: [600, 1800, 3600, 21600].includes(Number(source.mns_sync_interval)) ? Number(source.mns_sync_interval) : 600,
                         inventory_sync_enabled: source.inventory_sync_enabled !== false,
                         inventory_sync_interval: Number(source.inventory_sync_interval || 3600),
                         enable_billing: !!source.enable_billing,

@@ -11,22 +11,11 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/JudiLite/ecs-controller/internal/mns"
 )
 
 type permissionTestTransport func(*http.Request) (*http.Response, error)
 
 func (f permissionTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
-type fakeMNSQueueLister struct {
-	queues []mns.Queue
-	err    error
-}
-
-func (f fakeMNSQueueLister) ListQueues(context.Context) ([]mns.Queue, error) {
-	return f.queues, f.err
-}
 
 func permissionResponse(status int, data map[string]any) (*http.Response, error) {
 	body, _ := json.Marshal(data)
@@ -37,9 +26,6 @@ func permissionService(fn permissionTestTransport) *Service {
 	s := NewRPCService("test-key", "test-secret", "cn-hongkong")
 	for _, client := range []*RPCClient{s.ECS, s.VPC, s.EIP, s.CMS, s.CDT, s.BSS} {
 		client.HTTPClient = &http.Client{Transport: fn}
-	}
-	s.mnsQueueListerFactory = func(context.Context, string, string, string) (mnsQueueLister, error) {
-		return fakeMNSQueueLister{}, nil
 	}
 	return s
 }
@@ -263,37 +249,6 @@ func TestPermissionErrorsDoNotConfuseBusinessFailuresWithMissingRAM(t *testing.T
 				t.Fatalf("%s: got %s, want %s", test.code, check.Status, test.status)
 			}
 		})
-	}
-}
-
-func TestAccountPermissionsIncludesMNSReadCheck(t *testing.T) {
-	s := permissionService(func(r *http.Request) (*http.Response, error) {
-		return defaultPermissionResponse(t, r, true)
-	})
-	result := s.TestAccount(context.Background(), "cn-hongkong", "china")
-	check, ok := permissionChecksByID(result)["mns_read"]
-	if !ok {
-		t.Fatal("mns_read permission check is missing")
-	}
-	if check.Status != "ok" || check.Required || check.Policy != "AliyunMNSReadOnlyAccess" {
-		t.Fatalf("unexpected mns_read check: %+v", check)
-	}
-}
-
-func TestAccountPermissionsMarksMissingMNSReadPermission(t *testing.T) {
-	s := permissionService(func(r *http.Request) (*http.Response, error) {
-		return defaultPermissionResponse(t, r, true)
-	})
-	s.mnsQueueListerFactory = func(context.Context, string, string, string) (mnsQueueLister, error) {
-		return fakeMNSQueueLister{err: &mns.APIError{Code: "AccessDenied", Message: "no permission", HTTPStatus: 403}}, nil
-	}
-	result := s.TestAccount(context.Background(), "cn-hongkong", "china")
-	check := permissionChecksByID(result)["mns_read"]
-	if check.Status != "missing" || check.Policy != "AliyunMNSReadOnlyAccess" {
-		t.Fatalf("expected optional MNS permission to be reported missing: %+v", check)
-	}
-	if !result.Success {
-		t.Fatalf("missing optional MNS permission should not fail the account test: %+v", result)
 	}
 }
 

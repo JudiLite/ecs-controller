@@ -85,7 +85,6 @@ func main() {
 		w.Monitor(c, time.Duration(numberEnv("ECS_MONITOR_INTERVAL", 60))*time.Second)
 	})
 	startWorker(func(c context.Context) { w.InventoryMonitor(c, time.Minute) })
-	startWorker(w.MNSMonitor)
 	startWorker(w.TelegramControl)
 
 	addr := env("ECS_HTTP_ADDR", ":8080")

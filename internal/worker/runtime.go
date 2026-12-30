@@ -16,7 +16,6 @@ const (
 	runtimeInventorySync   = "inventory_sync"
 	runtimeRotation        = "rotation_ddns"
 	runtimeDailySummary    = "daily_summary"
-	runtimeMNS             = "mns_forward"
 	runtimeJobQueue        = "job_queue"
 )
 
@@ -28,7 +27,6 @@ var runtimeComponents = map[string]struct {
 	runtimeInventorySync:   {label: "账号实例清单同步", order: 20},
 	runtimeRotation:        {label: "分组轮转与 DDNS", order: 30},
 	runtimeDailySummary:    {label: "每日通知摘要", order: 40},
-	runtimeMNS:             {label: "MNS 消息转发", order: 45},
 	runtimeJobQueue:        {label: "后台任务队列", order: 50},
 }
 

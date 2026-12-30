@@ -8,8 +8,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/JudiLite/ecs-controller/internal/mns"
 )
 
 // AccountTester checks access without changing cloud resources.
@@ -25,18 +23,6 @@ type PermissionCheck struct {
 	Status    string `json:"status"`
 	Message   string `json:"message"`
 	ErrorCode string `json:"errorCode,omitempty"`
-}
-
-type mnsQueueLister interface {
-	ListQueues(context.Context) ([]mns.Queue, error)
-}
-
-func newMNSQueueLister(ctx context.Context, region, accessKey, secret string) (mnsQueueLister, error) {
-	accountID, err := GetCallerIdentity(ctx, accessKey, secret)
-	if err != nil {
-		return nil, err
-	}
-	return mns.NewClient(accountID, region, accessKey, secret), nil
 }
 
 type AccountTestResult struct {
@@ -66,13 +52,11 @@ func (s *Service) TestAccount(parent context.Context, region, siteType string) A
 		{ID: "bill_overview", Name: "消费概览", Policy: "AliyunBSSReadOnlyAccess"},
 		{ID: "instance_bill", Name: "实例账单", Policy: "AliyunBSSReadOnlyAccess"},
 		{ID: "split_bill", Name: "账单明细", Policy: "AliyunBSSReadOnlyAccess"},
-		{ID: "mns_read", Name: "MNS 消息转发（只读）", Policy: "AliyunMNSReadOnlyAccess"},
 	}
 	for i := range checks {
 		checks[i].Status = "unchecked"
 		checks[i].Message = "未执行真实创建或删除，请在阿里云确认已添加此权限"
 	}
-	checks[len(checks)-1].Message = "等待检查 MNS 队列只读权限"
 	result := AccountTestResult{Checks: checks}
 
 	discoveryCtx, discoveryCancel := context.WithTimeout(ctx, 12*time.Second)
@@ -206,39 +190,6 @@ func (s *Service) TestAccount(parent context.Context, region, siteType string) A
 			}
 		}()
 	}
-	mnsCheckIndex := len(checks) - 1
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		check := &checks[mnsCheckIndex]
-		select {
-		case limit <- struct{}{}:
-			defer func() { <-limit }()
-		case <-ctx.Done():
-			applyPermissionError(check, ctx.Err())
-			return
-		}
-		probeCtx, probeCancel := context.WithTimeout(ctx, 10*time.Second)
-		defer probeCancel()
-		factory := s.mnsQueueListerFactory
-		if factory == nil {
-			factory = newMNSQueueLister
-		}
-		lister, err := factory(probeCtx, region, s.ECS.AccessKey, s.ECS.Secret)
-		if err != nil {
-			applyPermissionError(check, err)
-			return
-		}
-		if lister == nil {
-			check.Status, check.Message = "unavailable", "MNS 只读客户端初始化失败"
-			return
-		}
-		if _, err := lister.ListQueues(probeCtx); err != nil {
-			applyMNSPermissionError(check, err)
-			return
-		}
-		check.Status, check.Message = "ok", "可以查询 MNS 队列（只读）"
-	}()
 	wg.Wait()
 	missing, pending := 0, 0
 	result.Success = true
@@ -271,20 +222,6 @@ func invalidAccountCredentials(err error) bool {
 	}
 	code := strings.ToLower(apiErr.Code)
 	return strings.Contains(code, "invalidaccesskey") || strings.Contains(code, "signature") || code == "accesskeydisabled"
-}
-
-func applyMNSPermissionError(check *PermissionCheck, err error) {
-	check.Status = "unavailable"
-	check.Message = "暂时无法检查 MNS 只读权限，请检查网络或 MNS 服务开通情况"
-	var apiErr *mns.APIError
-	if !errors.As(err, &apiErr) || apiErr == nil {
-		return
-	}
-	check.ErrorCode = apiErr.Code
-	if mns.IsPermissionError(err) {
-		check.Status = "missing"
-		check.Message = "缺少 MNS 只读权限或未开通 MNS；请添加 AliyunMNSReadOnlyAccess 后重试"
-	}
 }
 
 func applyPermissionError(check *PermissionCheck, err error) {
